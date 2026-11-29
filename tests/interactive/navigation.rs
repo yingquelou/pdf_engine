@@ -357,3 +357,34 @@ fn builder_legacy_named_destination_survives_name_escape_roundtrip() {
         Some(OutlineDestination::Named(spaced.into()))
     );
 }
+
+/// 名称树超过单叶子容量（32）时写端应拆出 `/Kids`/`/Limits` 中间节点，
+/// 读端仍能按名字找回全部目标（ISO 32000-1 7.7.4）。
+#[test]
+fn builder_named_destinations_multileaf_name_tree_roundtrips() {
+    use pdf_engine::core::builder::{PageSize, PdfBuilder};
+    use pdf_engine::core::reader::navigation::Destination;
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    let _ = page;
+    for index in 0..40u32 {
+        let name = format!("dest-{index:03}");
+        builder.named_destination(name, Destination::Fit { page: 0 });
+    }
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build");
+    let reparsed = parse_buf(&buf);
+
+    for index in 0..40u32 {
+        let name = format!("dest-{index:03}");
+        assert_eq!(
+            reparsed.named_destination(&name).expect("lookup"),
+            Some(Destination::Fit { page: 0 }),
+            "missing {name}"
+        );
+    }
+    assert_eq!(reparsed.named_destination("absent").expect("lookup"), None);
+
+}

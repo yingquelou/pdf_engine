@@ -204,6 +204,24 @@ impl From<NavigationError> for ActionError {
 }
 
 impl Document {
+    /// 动作字典的**原始条目**（12.6.2 Table 197 及后续各动作专用表）。
+    ///
+    /// 与 [`Document::action`] 的类型化视图互补：本方法不解释任何条目语义，
+    /// 只把字典（可为间接引用）的全部键原样返回，间接引用解一层。用于
+    /// 保留/透传类型化 [`Action`] 未建模的条目（如厂商扩展键），保证
+    /// `parse → 再序列化` 不丢数据。非字典值返回类型化错误。
+    pub fn action_entries(&self, value: &Value) -> Result<std::collections::BTreeMap<String, Value>, ActionError> {
+        let resolved = resolve(self, value)?;
+        let dict = resolved
+            .as_dict()
+            .ok_or_else(|| malformed("action is not a dictionary"))?;
+        let mut entries = std::collections::BTreeMap::new();
+        for (key, entry) in &dict.0 {
+            entries.insert(key.clone(), resolve(self, entry)?);
+        }
+        Ok(entries)
+    }
+
     /// 解析动作字典；`value` 可为间接引用。
     ///
     /// `/S` 缺失或非名称、必需条目缺失、条目类型错误时返回

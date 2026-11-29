@@ -78,6 +78,7 @@ pub mod fdf;
 pub mod file_stream;
 pub mod font;
 pub mod form;
+pub mod form_xobject;
 pub mod graphics_state;
 pub mod group;
 pub mod image;

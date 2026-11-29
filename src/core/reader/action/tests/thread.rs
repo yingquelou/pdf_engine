@@ -110,6 +110,98 @@ fn thread_action_d_index_is_bounded_by_catalog_threads() {
 }
 
 #[test]
+fn thread_action_b_index_is_bounded_by_thread_beads() {
+    let doc = document_with_pages(1);
+    insert(
+        &doc,
+        1,
+        Value::Dict(
+            Dict::new()
+                .insert("Type", name("Catalog"))
+                .insert("Pages", Value::Ref(2, 0))
+                .insert("Threads", arr(vec![Value::Ref(20, 0)])),
+        ),
+    );
+    insert(
+        &doc,
+        20,
+        Value::Dict(
+            Dict::new()
+                .insert("Type", name("Thread"))
+                .insert("B", arr(vec![Value::Ref(30, 0), Value::Ref(31, 0)])),
+        ),
+    );
+    insert(&doc, 30, bead_dict());
+    insert(&doc, 31, bead_dict());
+
+    // /D 为引用形态：按目标线程的 /B 数组长度核对 /B 下标。
+    for index in [0, 1] {
+        let action = Value::Dict(
+            action_dict("Thread")
+                .insert("D", Value::Ref(20, 0))
+                .insert("B", Value::Integer(index)),
+        );
+        assert_eq!(
+            doc.action(&action).unwrap(),
+            Action::Thread(ThreadAction {
+                file: None,
+                thread: ThreadTarget::Reference {
+                    number: 20,
+                    generation: 0,
+                },
+                bead: Some(BeadTarget::Index(index)),
+            })
+        );
+    }
+    for index in [2, 9] {
+        let action = Value::Dict(
+            action_dict("Thread")
+                .insert("D", Value::Ref(20, 0))
+                .insert("B", Value::Integer(index)),
+        );
+        let error = doc.action(&action).unwrap_err();
+        assert!(
+            error.to_string().contains("out of range for thread beads"),
+            "{error}"
+        );
+    }
+
+    // /D 为索引形态：从目录 /Threads 定位线程后同样核对。
+    let action = Value::Dict(
+        action_dict("Thread")
+            .insert("D", Value::Integer(0))
+            .insert("B", Value::Integer(2)),
+    );
+    let error = doc.action(&action).unwrap_err();
+    assert!(
+        error.to_string().contains("out of range for thread beads"),
+        "{error}"
+    );
+}
+
+#[test]
+fn thread_action_b_index_without_thread_beads_stays_lenient() {
+    let doc = document_with_pages(1);
+    insert(&doc, 20, thread_dict());
+    let action = Value::Dict(
+        action_dict("Thread")
+            .insert("D", Value::Ref(20, 0))
+            .insert("B", Value::Integer(5)),
+    );
+    assert_eq!(
+        doc.action(&action).unwrap(),
+        Action::Thread(ThreadAction {
+            file: None,
+            thread: ThreadTarget::Reference {
+                number: 20,
+                generation: 0,
+            },
+            bead: Some(BeadTarget::Index(5)),
+        })
+    );
+}
+
+#[test]
 fn thread_action_d_index_without_catalog_threads_stays_lenient() {
     let doc = document_with_pages(1);
     let action = Value::Dict(action_dict("Thread").insert("D", Value::Integer(5)));

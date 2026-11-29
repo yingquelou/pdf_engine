@@ -20,32 +20,37 @@
 //! 亦可对外调用的编码入口；详见各方法文档。
 //!
 //! **剩余缺口（后续切片复用本模块）**：
-//! 1. 表级编码已能独立产出合法位流，但要写「真实线性化文件」还须把各表按 Table
-//!    F.2 键定位拼接进主 hint 流、并对页偏移表（F.4.1）先建索引——本模块只提供
-//!    单表编码，装配多表与偏移计算未做；
+//! 1. 多表装配（2026-11-29）：[`assemble_hint_stream`] 已把页偏移表恒置偏移 0、
+//!    其余各表按字节边界拼接并给出 Table F.2 键位置（写→读回环见
+//!    `tests/main/linearization_hints/assemble.rs`）；仅剩把这些字节与位置写进
+//!    **真实线性化文件**的 hint 流对象与字典，以及页偏移表字节的真实生成；
 //! 2. 对象号/位置重排、`/L`（文件总长）、`/H`（主流对象范围）、`/T`（主引用表
 //!    定位）、`/E`（首页末尾偏移）的**真实字节**求值，以及两段交叉引用表与两个
 //!    trailer 的写出（F.3.1/F.3.4/F.3.11）——本模块完全不碰文件布局；
-//! 3. F.4 六家的**表级**编码器已全部落地（F.4.1 页偏移、F.4.2 共享对象、
-//!    F.4.3 缩略图、F.4.4 generic、F.4.5 extended 与本轮的 F.4.6 内嵌文件流，
-//!    见 [`encode_embedded_file_table`]），剩下的不是「哪张表还写不出」而是门面
-//!    与装配：本类型挂了 F.4.1/F.4.2/F.4.4/F.4.6 四家，缩略图 F.4.3 与 extended
-//!    F.4.5 还须直调 `hints` 子模块的自由函数；而内嵌文件流表 Table F.12 项 5 的
-//!    宽度是**文档级**硬依赖（取本页偏移表 Table F.3 项 11，见
-//!    [`encode_page_offset_table`]），其真实位置又须由 Table F.2 键 `B` 给出——
-//!    两者都要等缺口 1 的多表装配切片才在同一次调用里算得出（generic F.4.4 与
-//!    页偏移 F.4.1 已落地，见 [`encode_generic_table`]）。
+//! 3. F.4 六家的**表级**编码器已全部落地并挂在 [`HintTableEncoder`] 门面
+//!    （F.4.1 页偏移、F.4.2 共享对象、F.4.3 缩略图、F.4.4 generic、F.4.5
+//!    extended 与 F.4.6 内嵌文件流，见 [`encode_embedded_file_table`]）。装配
+//!    入口见缺口 1；内嵌文件流表 Table F.12 项 5 的宽度仍是**文档级**硬依赖
+//!    （取本页偏移表 Table F.3 项 11，见 [`encode_page_offset_table`]），须由
+//!    调用方在装配前从页偏移表模型带出（generic F.4.4 与页偏移 F.4.1 已落地，
+//!    见 [`encode_generic_table`]）。
 
+pub mod assemble;
 pub mod bits;
+pub mod file;
 pub mod hints;
 
+pub use assemble::{AssembledHintStream, HintAssemblyError, assemble_hint_stream};
+pub use file::{LinearizedFile, write_linearized};
 pub use bits::{HintBitWriter, HintEncodeError, MAX_UNSIGNED_BITS};
 pub use hints::embedded_file::{
     EmbeddedFileEncodeError, EmbeddedFileTableInput, encode_embedded_file_table,
 };
 pub use hints::encode_shared_object_table;
+pub use hints::extended::{ExtendedHintEncodeError, ExtendedHintTableInput, encode_extended_table};
 pub use hints::generic::encode_generic_table;
 pub use hints::page_offset::{PageOffsetTableInput, encode_page_offset_table};
+pub use hints::thumbnail::{ThumbnailEncodeError, ThumbnailTableInput, encode_thumbnail_table};
 
 use crate::core::reader::linearization::hints::{GenericHintTable, SharedObjectHintTable};
 
@@ -108,5 +113,105 @@ impl HintTableEncoder {
         input: &EmbeddedFileTableInput,
     ) -> Result<Vec<u8>, EmbeddedFileEncodeError> {
         encode_embedded_file_table(input)
+    }
+
+    /// F.4.3 缩略图 hint 表（Table F.7 头部 12 项 + Table F.8 逐页三列）
+    /// → 字节。
+    ///
+    /// 见 [`encode_thumbnail_table`] 的编码口径与自洽约束；声明宽度越界、
+    /// 条目向量为空、项 3 与向量长度不符、数值溢出一律类型化拒绝且零字节产出。
+    pub fn encode_thumbnail_table(
+        &self,
+        input: &ThumbnailTableInput,
+    ) -> Result<Vec<u8>, ThumbnailEncodeError> {
+        encode_thumbnail_table(input)
+    }
+
+    /// F.4.5 extended hint 表（Table F.10 六项头部 + 共享对象标识符列）
+    /// → 字节。
+    ///
+    /// 见 [`encode_extended_table`] 的编码口径与自洽约束；名册键、项 6 越界、
+    /// 项 5 与向量长度不符、数值溢出一律类型化拒绝且零字节产出。
+    pub fn encode_extended_table(
+        &self,
+        input: &ExtendedHintTableInput,
+    ) -> Result<Vec<u8>, ExtendedHintEncodeError> {
+        encode_extended_table(input)
+    }
+}
+
+#[cfg(test)]
+mod facade_tests {
+    use super::*;
+    use crate::core::reader::linearization::hints::{
+        ExtendedHintTable, ThumbnailEntry, ThumbnailHeader, ThumbnailHintTable,
+    };
+
+    #[test]
+    fn facade_exposes_all_six_f4_table_encoders() {
+        let encoder = HintTableEncoder::new();
+
+        let thumbnail = ThumbnailTableInput {
+            header: ThumbnailHeader {
+                first_thumbnail_object_number: 30,
+                first_thumbnail_object_location: 6000,
+                pages_with_thumbnails: 1,
+                gap_count_bits: 2,
+                least_image_length: 120,
+                image_length_bits: 3,
+                least_object_count: 2,
+                object_count_bits: 2,
+                first_shared_object_number: 40,
+                first_shared_object_location: 7000,
+                shared_object_count: 1,
+                shared_section_length: 900,
+            },
+            entries: vec![ThumbnailEntry {
+                preceding_pages_without_thumbnail: 0,
+                object_count_delta: 1,
+                image_length_delta: 2,
+            }],
+        };
+        let bytes = encoder
+            .encode_thumbnail_table(&thumbnail)
+            .expect("thumbnail encode");
+        let parsed = ThumbnailHintTable::parse(&bytes, 0).expect("thumbnail parse");
+        assert_eq!(parsed.header.first_thumbnail_object_number, 30);
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.bits_consumed, thumbnail.total_bits());
+
+        let extended = ExtendedHintTableInput {
+            key: "V",
+            first_object_number: 200,
+            first_object_location: 21_000,
+            object_count: 2,
+            group_length: 700,
+            shared_reference_count: 2,
+            shared_object_id_bits: 4,
+            shared_object_ids: vec![1, 15],
+        };
+        let bytes = encoder
+            .encode_extended_table(&extended)
+            .expect("extended encode");
+        let parsed = ExtendedHintTable::parse(&bytes, 0, "V").expect("extended parse");
+        assert_eq!(parsed.first_object_number, 200);
+        assert_eq!(parsed.shared_object_ids, vec![1, 15]);
+        assert_eq!(parsed.bits_consumed, extended.total_bits());
+    }
+
+    #[test]
+    fn facade_rejects_invalid_inputs_with_zero_bytes() {
+        let encoder = HintTableEncoder::new();
+        let extended = ExtendedHintTableInput {
+            key: "V",
+            first_object_number: 1,
+            first_object_location: 1,
+            object_count: 1,
+            group_length: 1,
+            shared_reference_count: 2,
+            shared_object_id_bits: 4,
+            shared_object_ids: vec![1],
+        };
+        assert!(encoder.encode_extended_table(&extended).is_err());
     }
 }

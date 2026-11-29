@@ -37,6 +37,11 @@ pub struct FontWidths {
 pub struct Font {
     /// BaseFont 名（不含前导 `/`），如 `Helvetica`。
     pub name: String,
+    /// 可选的字体字典 `/Name`（Table 111）：字体在当前资源字典
+    /// `/Font` 子字典中被引用的名字。规范标为 PDF 1.0 必需、此后废弃
+    /// （"should not be used"），故缺省不物化；仅供兼容旧文件显式设置。
+    /// Type 3 字体的 `/Name` 由 [`Type3Font`] 设置，不用本字段。
+    pub name_entry: Option<String>,
     /// 字号（pt）。
     pub size: f64,
     /// `/Encoding` 写端配置。
@@ -153,6 +158,7 @@ impl Font {
     pub fn helvetica(size: f64) -> Self {
         Self {
             name: "Helvetica".to_string(),
+            name_entry: None,
             size,
             encoding: FontEncoding::default(),
             descriptor: None,
@@ -192,6 +198,7 @@ impl Font {
     pub fn mmtype1(size: f64, instance_name: &str) -> Self {
         Self {
             name: instance_name.to_string(),
+            name_entry: None,
             size,
             encoding: FontEncoding::default(),
             descriptor: None,
@@ -225,6 +232,7 @@ impl Font {
             .collect();
         Self {
             name: "Type3".to_string(),
+            name_entry: None,
             size,
             encoding: FontEncoding::with_differences(None, differences),
             descriptor: None,
@@ -286,6 +294,17 @@ impl Font {
 
     pub fn with_font_program(mut self, program: FontProgram) -> Self {
         self.font_program = Some(program);
+        self
+    }
+
+    /// 设置简单字体字典的 `/Name`（Table 111，PDF 1.0 必需、此后废弃）。
+    ///
+    /// 该名字是字体在当前资源字典 `/Font` 子字典中被引用的名字；规范
+    /// 1.1 起 "should not be used"，故缺省不写出。仅用于兼容需要显式
+    /// `/Name` 的旧文件；Type 3 字体的 `/Name` 由 [`Type3Font`] 设置，
+    /// 本方法设置的字段在 Type 3 字体上被忽略（由构建期拒绝）。
+    pub fn with_name_entry(mut self, name: impl Into<String>) -> Self {
+        self.name_entry = Some(name.into());
         self
     }
 

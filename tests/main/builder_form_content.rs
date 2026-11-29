@@ -439,3 +439,48 @@ fn builder_form_own_resources_roundtrip_through_parser() {
     assert!(extracted.contains("PAGE"), "{extracted}");
     assert!(extracted.contains("OwnRes"), "{extracted}");
 }
+
+/// 写入 → 重新解析：类型化 Form 读端应还原 `/BBox`、`/Matrix` 与表单
+/// 自有 `/Resources`，且与页面 `/Resources /XObject` 的名称查找一致。
+#[test]
+fn builder_form_xobject_typed_reader_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{Font, FormResources, FormXObject, PageSize, PdfBuilder};
+    use pdf_engine::core::content::ContentStream;
+
+    let mut inner = ContentStream::new();
+    inner
+        .begin_text()
+        .set_font("F1", 12.0)
+        .move_next_line(10.0, 20.0)
+        .show_text("Typed")
+        .end_text();
+    let form = FormXObject::new([0.0, 0.0, 200.0, 100.0], inner)
+        .with_matrix([2.0, 0.0, 0.0, 2.0, 10.0, 20.0])
+        .with_resources(FormResources::new().with_font(Font::helvetica(12.0)));
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    builder.text(page, &Font::helvetica(12.0), 72.0, 720.0, "OUTER");
+    let handle = builder.form_xobject(&form);
+    builder.draw_form(page, handle, [1.0, 0.0, 0.0, 1.0, 72.0, 600.0]);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build");
+    let reparsed = parse_buf(&buf);
+
+    let parsed = reparsed
+        .page_form_xobject(0, "Fm1")
+        .expect("lookup should succeed")
+        .expect("form should exist");
+    assert_eq!(
+        (parsed.bbox.llx, parsed.bbox.lly, parsed.bbox.urx, parsed.bbox.ury),
+        (0.0, 0.0, 200.0, 100.0)
+    );
+    assert_eq!(parsed.matrix, [2.0, 0.0, 0.0, 2.0, 10.0, 20.0]);
+    assert!(
+        parsed.resources.is_some(),
+        "form /Resources should be preserved"
+    );
+    assert_eq!(parsed.struct_parent, None);
+    assert_eq!(parsed.struct_parents, None);
+}

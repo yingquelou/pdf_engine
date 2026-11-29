@@ -38,6 +38,14 @@ pub(super) fn font_dict(
     // MMType1 的嵌入程序格式（Table 126 + §9.6.2.3 快照）先于其他校验，
     // 保证拒绝理由指向 MM 而不是程序细节。
     mmtype1::check_program_format(f)?;
+    // `/Name` 必须是非空名字对象（Table 111）：空名在写出任何对象前拒绝。
+    if let Some(name) = &f.name_entry
+        && name.is_empty()
+    {
+        return Err(WriteError::InvalidObject(
+            "simple font /Name must not be empty".to_string(),
+        ));
+    }
     // 未知编码名无法写出合法的 `/Encoding`：读端会拒绝整份字体，构建期即报错。
     if let Some(name) = f.encoding.unknown_name() {
         return Err(WriteError::InvalidObject(format!(
@@ -205,6 +213,12 @@ pub(super) fn font_dict(
         .insert("Type", Value::Name("Font".into()))
         .insert("Subtype", Value::Name(subtype.into()))
         .insert("BaseFont", Value::Name(base_font.clone()));
+    // `/Name`（Table 111，PDF 1.0 必需、此后废弃）：显式设置时按字面
+    // 写出，未设置时不物化。名字即资源字典 `/Font` 子字典的引用名。
+    // 空名在上方校验阶段已拒绝，此处不会返回 Err。
+    if let Some(name) = &f.name_entry {
+        font_dict = font_dict.insert("Name", Value::Name(name.clone()));
+    }
     if let Some(encoding) = f.encoding.to_value() {
         font_dict = font_dict.insert("Encoding", encoding);
     }

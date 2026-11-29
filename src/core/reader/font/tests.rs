@@ -574,3 +574,43 @@ fn type1c_program_rejects_cid_keyed_wrong_subtype_and_malformed_programs() {
     let truetype = simple_font("TrueType", "Arial", None);
     assert!(document.type1c_program(&truetype).unwrap().is_none());
 }
+
+
+fn simple_font_with_name(subtype: &str, name: Value) -> Value {
+    Value::Dict(
+        Dict::new()
+            .insert("Type", Value::Name("Font".into()))
+            .insert("Subtype", Value::Name(subtype.into()))
+            .insert("BaseFont", Value::Name("Helvetica".into()))
+            .insert("Name", name),
+    )
+}
+
+#[test]
+fn simple_font_name_reads_table_111_name_for_all_simple_subtypes() {
+    let document = Document::new();
+    for subtype in ["Type1", "MMType1", "TrueType", "Type3"] {
+        let font = simple_font_with_name(subtype, Value::Name("F1".into()));
+        assert_eq!(
+            document.simple_font_name(&font).unwrap().as_deref(),
+            Some("F1"),
+            "subtype {subtype}"
+        );
+    }
+}
+
+#[test]
+fn simple_font_name_absent_or_malformed() {
+    let document = Document::new();
+    let font = simple_font("Type1", "Helvetica", None);
+    assert_eq!(document.simple_font_name(&font).unwrap(), None);
+
+    let bad = simple_font_with_name("Type1", Value::Integer(7));
+    let error = document.simple_font_name(&bad).unwrap_err();
+    assert!(matches!(error, FontError::Invalid(_)));
+    assert!(error.to_string().contains("/Name"));
+
+    // 非简单字体子类型不登记该条目。
+    let composite = simple_font("Type0", "Helvetica", None);
+    assert_eq!(document.simple_font_name(&composite).unwrap(), None);
+}

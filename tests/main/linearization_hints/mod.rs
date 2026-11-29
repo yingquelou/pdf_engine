@@ -51,6 +51,12 @@ mod embedded_file;
 /// F.4.6 内嵌文件流 hint 表的写端编码与读端往返。
 mod embedded_file_write;
 
+/// F.4 多表 hint 流装配（Table F.2 键 → 位置）的写→读回环。
+mod assemble;
+
+/// 附录 F 线性化文件布局写端（`/L` `/H` `/T` `/E` + 两段 xref）的写→读回环。
+mod linearized_file;
+
 use support::{
     BitWriter, PAGE_COUNT, build, build_at_version, hint_entries, hint_payload, page_offset_bytes,
     page_offset_table_bits, shared_object_table_bits,

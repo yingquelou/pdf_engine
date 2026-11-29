@@ -60,14 +60,13 @@ pub(super) fn parse_thread_action(
         None => None,
         Some(value) => Some(parse_file_spec(document, value)?),
     };
-    let thread = parse_thread_target(
-        document,
-        dict.get("D")
-            .ok_or_else(|| malformed("Thread action is missing /D"))?,
-    )?;
+    let target_value = dict
+        .get("D")
+        .ok_or_else(|| malformed("Thread action is missing /D"))?;
+    let thread = parse_thread_target(document, target_value)?;
     let bead = match dict.get("B") {
         None => None,
-        Some(value) => Some(parse_bead_target(document, value)?),
+        Some(value) => Some(parse_bead_target(document, value, &thread)?),
     };
     Ok(ThreadAction { file, thread, bead })
 }
@@ -114,7 +113,11 @@ fn catalog_threads_count(document: &Document) -> Option<usize> {
     threads.as_array().map(|threads| threads.len())
 }
 
-fn parse_bead_target(document: &Document, value: &Value) -> Result<BeadTarget, ActionError> {
+fn parse_bead_target(
+    document: &Document,
+    value: &Value,
+    thread: &ThreadTarget,
+) -> Result<BeadTarget, ActionError> {
     match value {
         Value::Ref(number, generation) => {
             if !matches!(resolve(document, value)?, Value::Dict(_)) {
@@ -127,9 +130,41 @@ fn parse_bead_target(document: &Document, value: &Value) -> Result<BeadTarget, A
                 generation: *generation,
             })
         }
-        Value::Integer(index) if *index >= 0 => Ok(BeadTarget::Index(*index)),
+        Value::Integer(index) if *index >= 0 => {
+            // 目标线程可解析且声明了 `/B` 数组时，按 Table 205 核对索引
+            // 落在该数组内；线程不可解析或没有 `/B` 数组时保持既有宽容。
+            if let Some(count) = target_thread_bead_count(document, thread)
+                && *index >= count as i64
+            {
+                return Err(malformed(
+                    "Thread action /B index is out of range for thread beads",
+                ));
+            }
+            Ok(BeadTarget::Index(*index))
+        }
         _ => Err(malformed(
             "Thread action /B is neither a bead reference nor a non-negative index",
         )),
     }
+}
+
+/// 解析目标线程字典的 `/B`（bead 数组）条目数；目标不可定位、标题目标、
+/// 非数组形态均返回 `None`（保持宽容，不凭空拒绝索引形态）。
+fn target_thread_bead_count(document: &Document, thread: &ThreadTarget) -> Option<usize> {
+    let thread_value = match thread {
+        ThreadTarget::Reference { number, .. } => {
+            document.get_object(*number).ok()??.value
+        }
+        ThreadTarget::Index(index) => {
+            let catalog_dict = catalog(document).ok()?;
+            let threads = resolve(document, catalog_dict.get("Threads")?).ok()?;
+            let array = threads.as_array()?;
+            let entry = array.0.get(usize::try_from(*index).ok()?)?;
+            resolve(document, entry).ok()?
+        }
+        ThreadTarget::Title(_) => return None,
+    };
+    let dict = thread_value.as_dict()?;
+    let beads = resolve(document, dict.get("B")?).ok()?;
+    beads.as_array().map(|beads| beads.len())
 }

@@ -125,3 +125,70 @@ fn builder_widths_roundtrip_through_parser() {
     assert_eq!(parsed.width_for(67), Some(700.0));
     assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("AB"));
 }
+
+/// 写入 → 重新解析：简单字体字典的 `/Name`（Table 111）按字面写出，
+/// 读端类型化回读；未设置时不物化，值为整数时读端报类型化错误。
+#[test]
+fn builder_simple_font_name_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{Font, PageSize, PdfBuilder};
+    use pdf_engine::core::types::Value;
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    builder.text(
+        page,
+        &Font::helvetica(12.0).with_name_entry("F1"),
+        72.0,
+        700.0,
+        "Named",
+    );
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build");
+    let reparsed = parse_buf(&buf);
+
+    let font_value = (1..=20)
+        .filter_map(|num| reparsed.get_object(num).ok().flatten())
+        .find(|object| {
+            object
+                .value
+                .as_dict()
+                .and_then(|dict| dict.get("Type"))
+                .and_then(Value::as_name)
+                == Some("Font")
+        })
+        .expect("font object")
+        .value;
+    assert_eq!(
+        reparsed
+            .simple_font_name(&font_value)
+            .expect("parse /Name")
+            .as_deref(),
+        Some("F1")
+    );
+    assert_eq!(
+        reparsed.extract_page_text(0).as_deref(),
+        Some("Named")
+    );
+
+    // 未设置 /Name 时不物化。
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    builder.text(page, &Font::helvetica(12.0), 72.0, 700.0, "Plain");
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build");
+    let reparsed = parse_buf(&buf);
+    let font_value = (1..=20)
+        .filter_map(|num| reparsed.get_object(num).ok().flatten())
+        .find(|object| {
+            object
+                .value
+                .as_dict()
+                .and_then(|dict| dict.get("Type"))
+                .and_then(Value::as_name)
+                == Some("Font")
+        })
+        .expect("font object")
+        .value;
+    assert_eq!(reparsed.simple_font_name(&font_value).expect("parse /Name"), None);
+}

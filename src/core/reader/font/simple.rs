@@ -205,6 +205,34 @@ impl Document {
         self.simple_font_encoding_for(value, &["Type1", "MMType1", "TrueType", "Type3"])
     }
 
+    /// Resolve a simple font's `/Name` entry (Table 111, PDF 1.0).
+    ///
+    /// The entry is obsolete ("should not be used") from PDF 1.1 on, so it is
+    /// optional; when present it must be a name object. Accepts the simple
+    /// font subtypes that carry the Table 111 layout: Type 1, MMType1,
+    /// TrueType and Type 3. Returns `Ok(None)` for other subtypes and for
+    /// fonts without `/Name`.
+    pub fn simple_font_name(&self, value: &Value) -> FontResult<Option<String>> {
+        let value = self.resolve_value(value)?;
+        let Some(dict) = value.as_dict() else {
+            return Err(FontError::Invalid("font value is not a dictionary".to_string()));
+        };
+        let subtype = dict.get("Subtype").and_then(Value::as_name);
+        if !matches!(subtype, Some("Type1" | "MMType1" | "TrueType" | "Type3")) {
+            return Ok(None);
+        }
+        match dict.get("Name") {
+            None => Ok(None),
+            Some(name) => {
+                let name = self.resolve_value(name)?;
+                name.as_name()
+                    .map(str::to_string)
+                    .map(Some)
+                    .ok_or_else(|| FontError::Invalid("/Name is not a name".to_string()))
+            }
+        }
+    }
+
     /// Resolve a Type 1 font's predefined `/Encoding` and `/Differences`.
     ///
     /// Returns `Ok(None)` for non-Type-1 fonts. The existing [`Type1Font`]

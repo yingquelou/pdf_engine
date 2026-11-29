@@ -63,7 +63,10 @@ pub use collection::{
 pub use outline::OutlineEntry;
 
 use names::{LegacyDestinationEntry, legacy_dests_dict};
-pub(super) use names::{destination_value, name_tree};
+pub(super) use names::{destination_value, name_tree, write_name_tree};
+
+/// 名称树单叶子最多容纳的条目数；超出则拆成多叶子并写中间 `/Kids`/`/Limits`。
+const NAME_TREE_LEAF_CAPACITY: usize = 32;
 
 mod web_capture;
 
@@ -360,7 +363,7 @@ pub(super) fn apply(
                     Ok((name.clone(), destination_value(destination, &page_refs)?))
                 })
                 .collect::<Result<Vec<_>, WriteError>>()?;
-            names = names.insert("Dests", name_tree(entries));
+            names = names.insert("Dests", write_name_tree(doc, entries, NAME_TREE_LEAF_CAPACITY));
         }
         if !navigation.named_pages.is_empty() {
             let entries = navigation
@@ -371,7 +374,7 @@ pub(super) fn apply(
                     (name.clone(), Value::Ref(num, generation))
                 })
                 .collect();
-            names = names.insert("Pages", name_tree(entries));
+            names = names.insert("Pages", write_name_tree(doc, entries, NAME_TREE_LEAF_CAPACITY));
         }
         if !template_refs.is_empty() {
             let entries = navigation
@@ -380,10 +383,10 @@ pub(super) fn apply(
                 .zip(&template_refs)
                 .map(|((name, _), reference)| (name.clone(), reference.clone()))
                 .collect();
-            names = names.insert("Templates", name_tree(entries));
+            names = names.insert("Templates", write_name_tree(doc, entries, NAME_TREE_LEAF_CAPACITY));
         }
         if !show_refs.is_empty() {
-            names = names.insert("AlternatePresentations", name_tree(show_refs));
+            names = names.insert("AlternatePresentations", write_name_tree(doc, show_refs, NAME_TREE_LEAF_CAPACITY));
         }
         catalog = catalog.insert("Names", Value::Dict(names));
     }

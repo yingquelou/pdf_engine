@@ -903,4 +903,27 @@ mod tests {
         );
         assert_eq!(StreamCompression::lzw().min_version(), PdfVersion::V1_0);
     }
+
+    /// 逐流粒度 opt-in（7.8）：对象号覆盖可跳过压缩或改用指定过滤器。
+    #[test]
+    fn per_object_filter_override_skips_or_switches_filter() {
+        let plain: Vec<u8> = b"aaaaaaaaaa".repeat(40);
+        let skipped = StreamCompression::flate().with_object_filter(7, None);
+        assert!(skipped.object_skipped(7));
+        assert!(!skipped.object_skipped(8));
+        assert_eq!(skipped.filter_for(7), StreamFilter::Flate);
+        assert!(skipped.apply(7, &dict(), &plain).expect("apply").is_none());
+        assert!(skipped.apply(8, &dict(), &plain).expect("apply").is_some());
+
+        let switched = StreamCompression::flate()
+            .with_object_filter(9, Some(StreamFilter::AsciiHex));
+        assert_eq!(switched.filter_for(9), StreamFilter::AsciiHex);
+        assert_eq!(switched.filter_for(10), StreamFilter::Flate);
+        let (d, bytes) = switched
+            .apply(9, &dict(), &plain)
+            .expect("apply")
+            .expect("should encode");
+        assert_eq!(d.get("Filter").and_then(Value::as_name), Some("ASCIIHexDecode"));
+        assert_eq!(decode_stream(&d, &bytes).expect("decode"), plain);
+    }
 }

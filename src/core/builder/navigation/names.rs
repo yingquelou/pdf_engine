@@ -13,7 +13,7 @@
 //! 本库判为重名（规范无此 shall，读端也按名称树优先解析旧式字典）。
 
 use crate::core::reader::navigation::Destination;
-use crate::core::types::{Array, Dict, PdfTextString, Value};
+use crate::core::types::{Array, Dict, Document, Object, PdfTextString, Value};
 use crate::core::writer::WriteError;
 
 use super::super::types::text_string_value;
@@ -175,6 +175,67 @@ pub(in crate::core::builder) fn name_tree(entries: Vec<(String, Value)>) -> Valu
     Value::Dict(Dict::new().insert("Names", Value::Array(names)))
 }
 
+/// 写名称树（ISO 32000-1 7.7.4）：条目数超过 `max_per_leaf` 时拆成多个叶子
+/// 间接对象并写中间 `/Kids` + `/Limits` 节点；否则保持单叶子形态（不写
+/// `/Kids`/`/Limits`，与既有输出逐字节一致）。
+///
+/// 叶子按键的 PDF 文本串编码字节排序（12.3.4.5），`/Limits` 取每个叶子的
+/// 首末键；中间节点的 `/Limits` 覆盖全部子孙键（规范：中间节点的 `/Limits`
+/// 是后代 `/Names` 键的最小与最大）。本实现用单层根 `/Kids`，规范允许多子。
+pub(in crate::core::builder) fn write_name_tree(
+    doc: &mut Document,
+    entries: Vec<(String, Value)>,
+    max_per_leaf: usize,
+) -> Value {
+    let mut entries = entries;
+    entries.sort_by_cached_key(|(name, _)| PdfTextString::from(name.as_str()).encode());
+    if entries.len() <= max_per_leaf || max_per_leaf == 0 {
+        return name_tree(entries);
+    }
+
+    let mut next_num = doc
+        .objects_for_write()
+        .iter()
+        .map(|object| object.num)
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let mut kids = Array::new();
+    let mut all_first: Vec<u8> = Vec::new();
+    let mut all_last: Vec<u8> = Vec::new();
+    for (index, chunk) in entries.chunks(max_per_leaf).enumerate() {
+        let first = PdfTextString::from(chunk.first().expect("non-empty chunk").0.as_str()).encode();
+        let last = PdfTextString::from(chunk.last().expect("non-empty chunk").0.as_str()).encode();
+        if index == 0 {
+            all_first = first.clone();
+        }
+        all_last = last.clone();
+        let mut names = Array::new();
+        for (name, value) in chunk {
+            names = names.push(text_string_value(name)).push(value.clone());
+        }
+        let leaf = Dict::new()
+            .insert("Names", Value::Array(names))
+            .insert("Limits", array_of_text_strings(&first, &last));
+        doc.set_object(Object::new(next_num, 0, Value::Dict(leaf)));
+        kids = kids.push(Value::Ref(next_num, 0));
+        next_num += 1;
+    }
+    Value::Dict(
+        Dict::new()
+            .insert("Kids", Value::Array(kids))
+            .insert("Limits", array_of_text_strings(&all_first, &all_last)),
+    )
+}
+
+fn array_of_text_strings(first: &[u8], last: &[u8]) -> Value {
+    Value::Array(
+        Array::new()
+            .push(Value::String(String::from_utf8_lossy(first).into_owned()))
+            .push(Value::String(String::from_utf8_lossy(last).into_owned())),
+    )
+}
+
 /// 旧式目录 `/Dests` 字典（12.3.2.3，PDF 1.1 形态）。
 ///
 /// 每个键是一个 destination name（**名字对象**，不是文本串）：`Dict` 的键
@@ -255,4 +316,43 @@ pub(in crate::core::builder) fn destination_value(
 
 fn optional_number(value: Option<f64>) -> Value {
     value.map_or(Value::Null, Value::Float)
+}
+
+#[cfg(test)]
+mod multileaf_tests {
+    use super::*;
+
+    #[test]
+    fn write_name_tree_emits_kids_and_limits_when_over_capacity() {
+        let mut doc = Document::new();
+        let entries: Vec<(String, Value)> = (0..10)
+            .map(|i| (format!("key-{i:02}"), Value::Integer(i)))
+            .collect();
+        let root = write_name_tree(&mut doc, entries, 4);
+        let dict = root.as_dict().expect("root dict");
+        let kids = dict.get("Kids").and_then(Value::as_array).expect("/Kids");
+        assert_eq!(kids.len(), 3, "10 entries / 4 per leaf = 3 leaves");
+        assert!(dict.get("Limits").is_some(), "root should have /Limits");
+        for kid in kids.iter() {
+            let (num, _) = kid.as_ref().expect("kid is a ref");
+            let leaf = doc.get_object(num).expect("get").expect("leaf").value;
+            let leaf_dict = leaf.as_dict().expect("leaf dict");
+            assert!(leaf_dict.get("Names").is_some());
+            assert!(leaf_dict.get("Limits").is_some(), "leaf should have /Limits");
+        }
+    }
+
+    #[test]
+    fn write_name_tree_keeps_single_leaf_within_capacity() {
+        let mut doc = Document::new();
+        let entries: Vec<(String, Value)> = (0..4)
+            .map(|i| (format!("key-{i:02}"), Value::Integer(i)))
+            .collect();
+        let root = write_name_tree(&mut doc, entries, 4);
+        let dict = root.as_dict().expect("root dict");
+        assert!(dict.get("Names").is_some());
+        assert!(dict.get("Kids").is_none());
+        assert!(dict.get("Limits").is_none());
+        assert_eq!(doc.objects_for_write().len(), 0, "no leaf objects allocated");
+    }
 }
