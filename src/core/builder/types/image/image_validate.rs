@@ -85,9 +85,11 @@ impl ImageData {
             }
         }
         if let Some(smask) = &self.smask {
-            if smask.width != self.width || smask.height != self.height {
+            // Table 145（raw L18098–L18103）：/Matte 存在时软蒙版尺寸须与
+            // 父图相同；无 /Matte 时二者尺寸相互独立，不再拒绝。
+            if self.matte.is_some() && (smask.width != self.width || smask.height != self.height) {
                 return Err(format!(
-                    "SMask dimensions {}x{} do not match image {}x{}",
+                    "SMask with /Matte dimensions {}x{} do not match image {}x{}",
                     smask.width, smask.height, self.width, self.height
                 ));
             }

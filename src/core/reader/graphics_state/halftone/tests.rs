@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use crate::core::types::{Array, Dict, Document, Object, StreamData, Value};
 
-use super::{CompositeHalftone, HalftoneModel, Type1Halftone, Type2Halftone};
+use super::{
+    CompositeHalftone, HalftoneModel, Type1Halftone, Type10Halftone, Type16Halftone,
+    Type2Halftone, Type6Halftone,
+};
 
 fn document_with_objects(objects: Vec<(i64, Value)>) -> Document {
     let document = Document::new();
@@ -222,7 +225,7 @@ fn rejects_malformed_halftone_dictionaries() {
     assert_halftone_invalid(
         &document,
         Value::Integer(4),
-        "halftone must be a dictionary or name",
+        "halftone must be a dictionary, stream or name",
     );
     assert_halftone_invalid(
         &document,
@@ -232,7 +235,7 @@ fn rejects_malformed_halftone_dictionaries() {
     assert_halftone_invalid(
         &document,
         Value::Dict(dict(vec![("HalftoneType", Value::Integer(6))])),
-        "/HalftoneType 6 is outside 1..=5",
+        "halftone /Width is required",
     );
     assert_halftone_invalid(
         &document,
@@ -295,4 +298,220 @@ fn rejects_unresolved_halftone_reference() {
             .to_string()
             .contains("unresolved object reference 42 0 R")
     );
+}
+
+fn threshold_stream(entries: Vec<(&str, Value)>, data: Vec<u8>) -> Value {
+    Value::Stream(dict(entries), StreamData::Owned(data))
+}
+
+#[test]
+fn parses_type6_threshold_array_stream() {
+    let document = Document::new();
+    let stream = threshold_stream(
+        vec![
+            ("Type", Value::Name("Halftone".into())),
+            ("HalftoneType", Value::Integer(6)),
+            ("Width", Value::Integer(3)),
+            ("Height", Value::Integer(2)),
+            ("HalftoneName", Value::String("Screen".into())),
+        ],
+        vec![0, 64, 128, 192, 255, 32],
+    );
+    let HalftoneModel::Type6(model) = document.halftone(&stream).expect("type 6 parses") else {
+        panic!("expected a type 6 model");
+    };
+    assert_eq!(
+        model,
+        Type6Halftone {
+            width: 3,
+            height: 2,
+            samples: vec![0, 64, 128, 192, 255, 32],
+            transfer_function: None,
+            other: BTreeMap::new(),
+        }
+    );
+    assert!(model.other.get("HalftoneName").is_none());
+
+    // 流长与 Width×Height 不符时类型化拒绝。
+    let short = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(6)),
+            ("Width", Value::Integer(3)),
+            ("Height", Value::Integer(2)),
+        ],
+        vec![0u8; 5],
+    );
+    assert_halftone_invalid(&document, short, "expected Width×Height = 6");
+    let zero = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(6)),
+            ("Width", Value::Integer(0)),
+            ("Height", Value::Integer(2)),
+        ],
+        vec![0u8; 1],
+    );
+    assert_halftone_invalid(&document, zero, "must be a positive integer");
+}
+
+#[test]
+fn parses_type10_threshold_array_stream() {
+    let document = Document::new();
+    let stream = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(10)),
+            ("Xsquare", Value::Integer(2)),
+            ("Ysquare", Value::Integer(3)),
+        ],
+        vec![7u8; 13], // 2² + 3²
+    );
+    let HalftoneModel::Type10(model) = document.halftone(&stream).expect("type 10 parses") else {
+        panic!("expected a type 10 model");
+    };
+    assert_eq!(
+        model,
+        Type10Halftone {
+            x_square: 2,
+            y_square: 3,
+            samples: vec![7; 13],
+            transfer_function: None,
+            other: BTreeMap::new(),
+        }
+    );
+
+    let short = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(10)),
+            ("Xsquare", Value::Integer(2)),
+            ("Ysquare", Value::Integer(3)),
+        ],
+        vec![7u8; 12],
+    );
+    assert_halftone_invalid(&document, short, "expected Xsquare²+Ysquare² = 13");
+}
+
+#[test]
+fn parses_type16_threshold_array_stream_with_optional_second_rectangle() {
+    let document = Document::new();
+    let single = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(16)),
+            ("Width", Value::Integer(2)),
+            ("Height", Value::Integer(2)),
+        ],
+        // 四个 16 位大端样本。
+        vec![0x12, 0x34, 0xAB, 0xCD, 0x00, 0x01, 0xFF, 0xFF],
+    );
+    let HalftoneModel::Type16(model) = document.halftone(&single).expect("type 16 parses") else {
+        panic!("expected a type 16 model");
+    };
+    assert_eq!(
+        model,
+        Type16Halftone {
+            width: 2,
+            height: 2,
+            width2: None,
+            height2: None,
+            samples: vec![0x1234, 0xABCD, 0x0001, 0xFFFF],
+            transfer_function: None,
+            other: BTreeMap::new(),
+        }
+    );
+
+    let dual = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(16)),
+            ("Width", Value::Integer(1)),
+            ("Height", Value::Integer(1)),
+            ("Width2", Value::Integer(2)),
+            ("Height2", Value::Integer(1)),
+        ],
+        vec![0, 1, 0, 2, 0, 3], // 2×(1×1 + 2×1)
+    );
+    let HalftoneModel::Type16(model) = document.halftone(&dual).expect("dual rect parses") else {
+        panic!("expected a type 16 model");
+    };
+    assert_eq!(model.width2, Some(2));
+    assert_eq!(model.height2, Some(1));
+    assert_eq!(model.samples, vec![1, 2, 3]);
+
+    let unpaired = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(16)),
+            ("Width", Value::Integer(1)),
+            ("Height", Value::Integer(1)),
+            ("Width2", Value::Integer(2)),
+        ],
+        vec![0, 1],
+    );
+    assert_halftone_invalid(
+        &document,
+        unpaired,
+        "/Width2 and /Height2 must appear together",
+    );
+    let short = threshold_stream(
+        vec![
+            ("HalftoneType", Value::Integer(16)),
+            ("Width", Value::Integer(2)),
+            ("Height", Value::Integer(2)),
+        ],
+        vec![0u8; 7],
+    );
+    assert_halftone_invalid(&document, short, "expected 2×cells = 8");
+}
+
+#[test]
+fn threshold_halftones_accept_indirect_stream_and_keep_transfer_function() {
+    let function = function_dict();
+    let document = document_with_objects(vec![
+        (9, function),
+        (
+            10,
+            threshold_stream(
+                vec![
+                    ("HalftoneType", Value::Integer(6)),
+                    ("Width", Value::Integer(1)),
+                    ("Height", Value::Integer(1)),
+                    ("TransferFunction", Value::Ref(9, 0)),
+                    ("Custom", Value::Integer(7)),
+                ],
+                vec![128],
+            ),
+        ),
+    ]);
+    let HalftoneModel::Type6(model) = document
+        .halftone(&Value::Ref(10, 0))
+        .expect("indirect threshold stream parses")
+    else {
+        panic!("expected a type 6 model");
+    };
+    assert!(model.transfer_function.is_some());
+    assert_eq!(model.other.get("Custom"), Some(&Value::Integer(7)));
+}
+
+#[test]
+fn threshold_halftone_reads_through_ext_g_state_ht_entry() {
+    let document = document_with_objects(vec![
+        (
+            10,
+            threshold_stream(
+                vec![
+                    ("HalftoneType", Value::Integer(10)),
+                    ("Xsquare", Value::Integer(1)),
+                    ("Ysquare", Value::Integer(2)),
+                ],
+                vec![10, 20, 30, 40, 50], // 1² + 2²
+            ),
+        ),
+    ]);
+    let mut gs_dict = dict(vec![("HT", Value::Ref(10, 0))]);
+    gs_dict = gs_dict.insert("Type", Value::Name("ExtGState".into()));
+    let gs = document
+        .ext_g_state(&Value::Dict(gs_dict))
+        .expect("ExtGState should parse");
+    let raw = gs.halftone.expect("/HT should be retained");
+    let HalftoneModel::Type10(model) = document.halftone(&raw).expect("typed /HT") else {
+        panic!("expected a type 10 model");
+    };
+    assert_eq!((model.x_square, model.y_square), (1, 2));
+    assert_eq!(model.samples, vec![10, 20, 30, 40, 50]);
 }

@@ -72,6 +72,18 @@ impl PdfBuilder {
                 used_ocgs.extend(sequence.groups().iter().copied());
             }
         }
+        // 备用配置（Table 101）引用的组同样需要写出；句柄越界与条目形态
+        // 在对象号分配前校验，失败保持零字节。
+        for config in &self.optional_content_configurations {
+            config.validate(self.optional_content_groups.len()).map_err(|message| {
+                WriteError::InvalidObject(format!("optional content configuration: {message}"))
+            })?;
+            used_ocgs.extend(config.on.iter().copied());
+            used_ocgs.extend(config.off.iter().copied());
+            for group in &config.radio_groups {
+                used_ocgs.extend(group.iter().copied());
+            }
+        }
         let mut ocg_nums = vec![0i64; self.optional_content_groups.len()];
         for &handle in &used_ocgs {
             self.optional_content_groups[handle]

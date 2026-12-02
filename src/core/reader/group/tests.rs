@@ -82,6 +82,7 @@ fn parses_transparency_group_with_color_space() {
         ])))
         .expect("transparency group should parse");
 
+    assert_eq!(group.type_name.as_deref(), Some("Group"));
     assert_eq!(group.subtype, GroupSubtype::Transparency);
     assert_eq!(group.color_space, Some(ColorSpaceModel::DeviceRGB));
     assert_eq!(group.color_space_raw, Some(Value::Name("DeviceRGB".into())));
@@ -164,6 +165,60 @@ fn page_group_reads_the_page_dictionary() {
     assert!(plain.page_group(0).expect("parse").is_none());
     let error = plain.page_group(5).expect_err("missing page");
     assert!(matches!(error, GroupError::PageContent(_)));
+}
+
+#[test]
+fn group_type_name_reads_group_and_rejects_other_names() {
+    let document = Document::new();
+    let group = document
+        .group(&Value::Dict(dict(vec![
+            ("Type", Value::Name("Group".into())),
+            ("S", Value::Name("Transparency".into())),
+        ])))
+        .expect("group with /Type /Group should parse");
+    assert_eq!(group.type_name.as_deref(), Some("Group"));
+
+    assert_group_invalid(
+        Value::Dict(dict(vec![
+            ("Type", Value::Name("Layer".into())),
+            ("S", Value::Name("Transparency".into())),
+        ])),
+        "group /Type must be /Group, got /Layer",
+    );
+    assert_group_invalid(
+        Value::Dict(dict(vec![
+            ("Type", Value::Integer(1)),
+            ("S", Value::Name("Transparency".into())),
+        ])),
+        "group /Type must be a name",
+    );
+}
+
+#[test]
+fn group_type_name_is_absent_and_indirect_variants() {
+    let document = Document::new();
+    let without_type = document
+        .group(&Value::Dict(dict(vec![(
+            "S",
+            Value::Name("Transparency".into()),
+        )])))
+        .expect("group without /Type should parse");
+    assert_eq!(without_type.type_name, None);
+
+    let indirect = document_with_objects(vec![
+        (11, Value::Name("Group".into())),
+        (
+            12,
+            Value::Dict(dict(vec![
+                ("Type", Value::Ref(11, 0)),
+                ("S", Value::Name("Transparency".into())),
+            ])),
+        ),
+    ]);
+    let group = indirect
+        .group(&Value::Ref(12, 0))
+        .expect("group with indirect /Type should resolve");
+    assert_eq!(group.type_name.as_deref(), Some("Group"));
 }
 
 #[test]

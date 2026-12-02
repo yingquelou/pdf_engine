@@ -10,7 +10,7 @@ use super::model::{
 };
 
 impl Document {
-    fn resolve_optional_content_value(&self, value: &Value) -> Result<Value> {
+    pub(super) fn resolve_optional_content_value(&self, value: &Value) -> Result<Value> {
         match value {
             // 按对象号取最新修订，忽略引用中的代号（增量更新后引用可能写旧代）。
             Value::Ref(num, generation) => {
@@ -85,7 +85,12 @@ fn parse_properties(document: &Document, dict: &Dict) -> Result<OptionalContentP
         }
     };
 
-    Ok(OptionalContentProperties { groups, default })
+    let configs = super::configs::parse_configs(document, dict)?;
+    Ok(OptionalContentProperties {
+        groups,
+        default,
+        configs,
+    })
 }
 
 fn parse_group(document: &Document, object: i64, value: &Value) -> Result<OptionalContentGroup> {

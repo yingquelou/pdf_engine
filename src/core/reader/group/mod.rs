@@ -1,6 +1,7 @@
 //! 透明组字典（`/Group`）的类型化读端模型（ISO 32000-1 §11.6.4）。
 //!
-//! [`Document::group`] 把组字典解析为 [`TransparencyGroup`]：`/S` 必须
+//! [`Document::group`] 把组字典解析为 [`TransparencyGroup`]：`/Type` 可
+//! 选，出现时按 Table 96 须为 `/Group`（间接引用先解一层）；`/S` 必须
 //! 是 `/Transparency` 或已废弃的 `/Form`；`/CS` 保留原始值并经
 //! [`Document::color_space`] 类型化；`/I` 省略即 `false`；`/K` 按规范
 //! 对透明组必需，但此处宽松保留为 `Option`；其余条目（含 `/B` 边界
@@ -90,6 +91,9 @@ pub enum GroupSubtype {
 /// 解析后的组字典（Table 134）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransparencyGroup {
+    /// `/Type`：Table 96 的可选名字，出现时须为 `Group`；间接引用解一层
+    /// 后读出，缺省为 `None`。
+    pub type_name: Option<String>,
     /// `/S` subtype。
     pub subtype: GroupSubtype,
     /// `/CS` 类型化颜色空间；解析自原始值。
@@ -144,6 +148,21 @@ impl Document {
     }
 
     fn parse_group(&self, dict: &Dict) -> Result<TransparencyGroup> {
+        // Table 96（raw L11297–L11303）：`/Type` 可选，出现时 shall 为
+        // `Group`。间接引用先解一层，名字不符或类型错误一律类型化拒绝。
+        let type_name = match dict.get("Type") {
+            None => None,
+            Some(value) => match self.resolve_group_value(value)? {
+                Value::Name(name) if name == "Group" => Some(name),
+                Value::Name(name) => {
+                    return Err(invalid(format!(
+                        "group /Type must be /Group, got /{name}"
+                    )));
+                }
+                _ => return Err(invalid("group /Type must be a name")),
+            },
+        };
+
         let subtype = match dict.get("S") {
             None => return Err(invalid("/S is required")),
             Some(value) => match self.resolve_group_value(value)? {
@@ -193,6 +212,7 @@ impl Document {
         }
 
         Ok(TransparencyGroup {
+            type_name,
             subtype,
             color_space,
             color_space_raw,

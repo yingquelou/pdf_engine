@@ -107,3 +107,176 @@ fn is_valid_pdf_name(name: &str) -> bool {
                 )
         })
 }
+
+/// 默认配置的可见性初值（Table 101 `/BaseState`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfigurationBaseState {
+    On,
+    Off,
+    Unchanged,
+}
+
+impl ConfigurationBaseState {
+    pub(crate) fn as_name(self) -> &'static str {
+        match self {
+            Self::On => "ON",
+            Self::Off => "OFF",
+            Self::Unchanged => "Unchanged",
+        }
+    }
+}
+
+/// 备用可选内容配置字典（Table 101，PDF 1.5）。
+///
+/// 通过 [`PdfBuilder::optional_content_configuration`] 登记，写出到目录
+/// `/OCProperties /Configs`。`/ON` `/OFF` `/RBGroups` 使用
+/// [`PdfBuilder::optional_content_group`] 返回的组句柄，构建期统一解析为
+/// `/OCG` 对象引用。
+#[derive(Debug, Clone, PartialEq)]
+pub struct OptionalContentConfiguration {
+    /// `/Name`：配置名（非空）。
+    pub name: String,
+    /// `/Creator`：创建者名，缺省不写。
+    pub creator: Option<String>,
+    /// `/BaseState`，缺省 `/ON`。
+    pub base_state: ConfigurationBaseState,
+    /// `/ON` 中的组句柄。
+    pub on: Vec<usize>,
+    /// `/OFF` 中的组句柄。
+    pub off: Vec<usize>,
+    /// `/Intent` 用途名；空表示省略。
+    pub intent: Vec<String>,
+    /// `/ListMode`：AllPages 或 VisiblePages。
+    pub list_mode: Option<String>,
+    /// `/RBGroups`：单选组，每组是若干组句柄。
+    pub radio_groups: Vec<Vec<usize>>,
+}
+
+impl OptionalContentConfiguration {
+    /// 以配置名构造，其余条目取规范缺省。
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            creator: None,
+            base_state: ConfigurationBaseState::On,
+            on: Vec::new(),
+            off: Vec::new(),
+            intent: Vec::new(),
+            list_mode: None,
+            radio_groups: Vec::new(),
+        }
+    }
+
+    /// 设置 `/Creator`。
+    pub fn with_creator(mut self, creator: impl Into<String>) -> Self {
+        self.creator = Some(creator.into());
+        self
+    }
+
+    /// 设置 `/BaseState`。
+    pub fn with_base_state(mut self, base_state: ConfigurationBaseState) -> Self {
+        self.base_state = base_state;
+        self
+    }
+
+    /// 设置 `/ON` 组句柄。
+    pub fn with_on(mut self, on: &[usize]) -> Self {
+        self.on = on.to_vec();
+        self
+    }
+
+    /// 设置 `/OFF` 组句柄。
+    pub fn with_off(mut self, off: &[usize]) -> Self {
+        self.off = off.to_vec();
+        self
+    }
+
+    /// 设置 `/Intent` 用途名（可为多个）。
+    pub fn with_intents(mut self, intents: &[&str]) -> Self {
+        self.intent = intents.iter().map(|name| (*name).to_string()).collect();
+        self
+    }
+
+    /// 设置 `/ListMode`。
+    pub fn with_list_mode(mut self, mode: impl Into<String>) -> Self {
+        self.list_mode = Some(mode.into());
+        self
+    }
+
+    /// 追加一个 `/RBGroups` 单选组。
+    pub fn with_radio_group(mut self, group: &[usize]) -> Self {
+        self.radio_groups.push(group.to_vec());
+        self
+    }
+
+    pub(crate) fn validate(&self, group_count: usize) -> Result<(), String> {
+        if self.name.is_empty() {
+            return Err("configuration /Name must not be empty".into());
+        }
+        for name in &self.intent {
+            if !is_valid_pdf_name(name) {
+                return Err(format!("/Intent {name:?} must be a valid PDF name"));
+            }
+        }
+        if let Some(mode) = &self.list_mode
+            && mode != "AllPages"
+            && mode != "VisiblePages"
+        {
+            return Err(format!(
+                "/ListMode {mode:?} must be AllPages or VisiblePages"
+            ));
+        }
+        for handle in self
+            .on
+            .iter()
+            .chain(self.off.iter())
+            .chain(self.radio_groups.iter().flatten())
+        {
+            if *handle >= group_count {
+                return Err(format!(
+                    "configuration /ON, /OFF or /RBGroups references unknown optional content group handle {handle}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn to_dict(&self, ocg_nums: &[i64]) -> Result<Dict, String> {
+        self.validate(ocg_nums.len())?;
+        let refs = |handles: &[usize]| -> Array {
+            handles
+                .iter()
+                .fold(Array::new(), |array, &handle| {
+                    array.push(Value::Ref(ocg_nums[handle], 0))
+                })
+        };
+        let mut dict = Dict::new()
+            .insert("Name", text_string_value(&self.name))
+            .insert("BaseState", Value::Name(self.base_state.as_name().into()))
+            .insert("ON", Value::Array(refs(&self.on)))
+            .insert("OFF", Value::Array(refs(&self.off)));
+        if let Some(creator) = &self.creator {
+            dict = dict.insert("Creator", text_string_value(creator));
+        }
+        if !self.intent.is_empty() {
+            let intent = if self.intent.len() == 1 {
+                Value::Name(self.intent[0].clone())
+            } else {
+                Value::Array(self.intent.iter().fold(Array::new(), |array, name| {
+                    array.push(Value::Name(name.clone()))
+                }))
+            };
+            dict = dict.insert("Intent", intent);
+        }
+        if let Some(mode) = &self.list_mode {
+            dict = dict.insert("ListMode", Value::Name(mode.clone()));
+        }
+        if !self.radio_groups.is_empty() {
+            let groups = self.radio_groups.iter().fold(Array::new(), |array, group| {
+                array.push(Value::Array(refs(group)))
+            });
+            dict = dict.insert("RBGroups", Value::Array(groups));
+        }
+        Ok(dict)
+    }
+}

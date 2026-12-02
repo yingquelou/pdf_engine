@@ -33,13 +33,10 @@
 - [x] **D7 写端图像/表单补全**（8.9.5、8.10、11.5）：`/Intent`、`/Alternates` 图像、`/Matte`、Form XObject 自有 `/Resources`/`/OC`/`/Ref`（按价值取舍）、Reference XObject 评估；补齐相应版本门控与往返测试。
   - 退出标准：新增字典条目可写→解析→读回；非法参数不写字节；第三方阅读器语法检查无错误（人工验收）。
 
-**后续增量排期（已排期，待开工；当前不计入复选框，开工时转为正式复选框并同步阶段总览）**：
-
-- **D8 半色调类型 6/10/16 的字典/流结构解析**（矩阵 [8.4.4 / 8.4.5](../../matrix/ch08/graphics-state.md)）：把 `/HalftoneType` 分派从 `1..=5` 范围判断改为按类型分派——保留既有 1/2/3/4/5 分支，新增 ISO 32000-1 §10.5.5 Table 129 的 6/10/16 阈值数组流字典并类型化：类型 6 校验 `/Width` `/Height` 与 8 位样本流，类型 10 校验 `/Xsquare` `/Ysquare` 与 8 位样本流，类型 16 校验 `/Width` `/Height`、可选成对 `/Width2` `/Height2` 与 16 位大端样本流；同时校验正整数几何、第二矩形成对出现与流长度自洽。
-  - 事实依据：`src/core/reader/graphics_state/halftone/mod.rs` 的 `1..=5` 范围把 Table 129 明列的 6/10/16 直接判为 `is outside 1..=5`；该分支不读源版本，是枚举未补全，不是版本门（Table 129 仅对类型 16 标注 PDF 1.3）。
+- [x] **D8 半色调类型 6/10/16 的字典/流结构解析**（矩阵 [8.4.4 / 8.4.5](../../matrix/ch08/graphics-state.md)）：`/HalftoneType` 改按类型分派，保留既有 1/2/3/4/5 分支，新增 ISO 32000-1 §10.5.5 Table 129 的 6/10/16 阈值数组流字典并类型化：类型 6 校验 `/Width` `/Height` 与 8 位样本流，类型 10 校验 `/Xsquare` `/Ysquare` 与 8 位样本流，类型 16 校验 `/Width` `/Height`、可选成对 `/Width2` `/Height2` 与 16 位大端样本流；正整数几何、第二矩形成对出现与流长度自洽一并校验。（2026-12-02 落地并同步矩阵证据与阶段总览。）
+  - 事实依据：`src/core/reader/graphics_state/halftone/mod.rs` 原 `1..=5` 范围把 Table 129 明列的 6/10/16 直接判为越界；该分支不读源版本，是枚举未补全，不是版本门（Table 129 仅对类型 16 标注 PDF 1.3）。
   - 兼容边界：类型 1/2 的类型化与类型 3/4/5 的 `Unmodeled` 现状保持不变（Table 129 不定义 2/3/4，其既有处理不在本增量内重定义）；仅新增 6/10/16，避免行为回归。
-  - 位置与依赖：排在当前在飞的 F1 切片收口之后；依赖 D6 的 `/HT` 解析入口，不依赖 E/F；与 C6 互不依赖，按 C6 → D8 串行落地。
-  - 退出标准：6/10/16 三类合法样本均可读到类型化模型，几何或流长度不自洽时返回类型化错误；既有 1/2/3/4/5 行为不回归；矩阵 8.4.4 / 8.4.5 行证据同步；`cargo build --all-targets` 零警告、`cargo test` 全绿、`cargo clippy` 无新增告警。
+  - 验收：`parses_type6_threshold_array_stream`、`parses_type10_threshold_array_stream`、`parses_type16_threshold_array_stream_with_optional_second_rectangle`、`threshold_halftones_accept_indirect_stream_and_keep_transfer_function` 三类合法样本均读到类型化模型，长度不符/几何非法/成对缺失均类型化拒绝；既有 1/2/3/4/5 测试不回归。
   - 明确不做：阈值数组按设备坐标求值、半色调网屏生成与实际半色调绘制（渲染语义，见 [non-goals.md](../non-goals.md)）；本次也不补写端 6/10/16 的写出。
 
 **依赖**：D0 写端基线已具备；逐增量依赖如下——D3/D4 **只依赖 A**，不依赖 C，可与 C 并行；D1 依赖 C2/C3；D2 依赖 C2（资源与内容 API）；D5 依赖 C2/C3；D6 依赖 C3；D7 依赖 D0，其中 Form 自有 `/Resources` 部分与 C2 的资源模型对齐。B 仅在 Pattern 内字体与文本场景为软依赖。

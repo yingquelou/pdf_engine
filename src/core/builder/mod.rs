@@ -59,7 +59,8 @@ pub use types::{
     BorderStyles, BorderThickness, CalGray, CalRGB, CalculatorFunction, CalloutLine,
     CaptionPosition, CidEncoding, CidFont, CidFontSubtype, CidSystemInfo, CidVerticalMetrics,
     CidWidth, CollectionItem, CollectionItemValue, CollectionSubitem, CollectionSubitemValue,
-    ColorSpace, CoonsPatch, CoonsPatchShading, DashPattern, DefaultColorSpace, DeviceColorant,
+    ColorSpace, ConfigurationBaseState, CoonsPatch, CoonsPatchShading, DashPattern,
+    DefaultColorSpace, DeviceColorant,
     DeviceN, EmbeddedFile,
     ExponentialFunction, FieldActionEvent, FieldValue, FixedPrint, Font, FontDescriptor,
     FontEncoding, FontProgram, FontWidths, FormField, FormFieldType, FormOption, FormResources,
@@ -77,8 +78,8 @@ pub use types::{
     MeshFunction, MeshVertex, Movie, MovieAction, MovieActionTarget, MovieActivation,
     MoviePlayback, NumberFormat, NumberFraction, NumberLabelOrder, NumberOrAuto, NumberOrFour,
     NumberOrNumbers, OcgStateOperation, OcgStateSequence, Opi13Dictionary, Opi20Dictionary,
-    OpiColor, OpiColorType, OpiInks, OpiProxy, OpiTagText, OpiVersion, OptionalContentGroup,
-    OutputIntent, OutputIntentProfile, PageBoundaries, PageSize, PaintType, PdfAnnotation,
+    OpiColor, OpiColorType, OpiInks, OpiProxy, OpiTagText, OpiVersion,
+    OptionalContentConfiguration, OptionalContentGroup, OutputIntent, OutputIntentProfile, PageBoundaries, PageSize, PaintType, PdfAnnotation,
     PieceInfo, PieceInfoData, Placement, PolygonIntent, PrintFieldAttributes, PrintFieldChecked,
     PrintFieldRole, RadialShading, Rendition, RenditionAction, RenditionOperation, ReplyType,
     RubyAlign, RubyPosition, SampledFunction, SelectorRendition, Separation, SeparationInfo,
@@ -211,6 +212,8 @@ pub struct PdfBuilder {
     forms: Vec<FormXObject>,
     /// 文档级可选内容组池；`PdfBuilder::optional_content_group` 返回其索引。
     optional_content_groups: Vec<OptionalContentGroup>,
+    /// 备用可选内容配置（Table 101）；写出到 `/OCProperties /Configs`。
+    optional_content_configurations: Vec<OptionalContentConfiguration>,
     /// 目录 `/OutputIntents` 输出意图数组（14.11.5 Table 365）。
     output_intents: Vec<OutputIntent>,
     /// 页面 `/SeparationInfo` 分色页组（14.11.4 Table 364）。
@@ -308,6 +311,7 @@ impl PdfBuilder {
             pages: Vec::new(),
             forms: Vec::new(),
             optional_content_groups: Vec::new(),
+            optional_content_configurations: Vec::new(),
             output_intents: Vec::new(),
             separation_groups: Vec::new(),
             functions: Vec::new(),
@@ -350,6 +354,7 @@ impl PdfBuilder {
             pages: Vec::new(),
             forms: Vec::new(),
             optional_content_groups: Vec::new(),
+            optional_content_configurations: Vec::new(),
             output_intents: Vec::new(),
             separation_groups: Vec::new(),
             functions: Vec::new(),

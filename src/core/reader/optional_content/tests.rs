@@ -242,6 +242,7 @@ fn membership_policy_matrix() {
     let empty = OptionalContentProperties {
         groups: Vec::new(),
         default: None,
+        configs: Vec::new(),
     };
     assert_eq!(empty.membership_visible(&ocmd("AllOn")), None);
 }

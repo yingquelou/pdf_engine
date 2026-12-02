@@ -1,7 +1,7 @@
 //! 文档骨架：目录 `/OutputIntents`、`/OCProperties`、`/Lang`、`/Metadata`、`/AcroForm`、
 //! `/Names /EmbeddedFiles` 与 `/Root` 对象，以及 Pages 根节点的 `Kids` 数组。
 
-use crate::core::builder::OptionalContentGroup;
+use crate::core::builder::{OptionalContentConfiguration, OptionalContentGroup};
 use crate::core::builder::PdfBuilder;
 use crate::core::builder::types::text_string_value;
 use crate::core::builder::types::viewer_preferences;
@@ -89,7 +89,8 @@ impl PdfBuilder {
                     &groups.used_ocgs,
                     &self.optional_content_groups,
                     &groups.ocg_nums,
-                )),
+                    &self.optional_content_configurations,
+                )?),
             );
         }
         // XMP 元数据流（14.3.2）：独立 `/Type /Metadata /Subtype /XML`
@@ -200,7 +201,8 @@ fn optional_content_properties_dict(
     used: &std::collections::BTreeSet<usize>,
     groups: &[OptionalContentGroup],
     ocg_nums: &[i64],
-) -> Dict {
+    configurations: &[OptionalContentConfiguration],
+) -> Result<Dict, WriteError> {
     let all: Vec<Value> = used
         .iter()
         .map(|&handle| Value::Ref(ocg_nums[handle], 0))
@@ -220,7 +222,20 @@ fn optional_content_properties_dict(
         .insert("ON", Value::Array(Array(on)))
         .insert("OFF", Value::Array(Array(off)))
         .insert("Order", Value::Array(Array(all.clone())));
-    Dict::new()
+    let mut dict = Dict::new()
         .insert("OCGs", Value::Array(Array(all)))
-        .insert("D", Value::Dict(default))
+        .insert("D", Value::Dict(default));
+    if !configurations.is_empty() {
+        let configs = configurations
+            .iter()
+            .map(|config| {
+                config
+                    .to_dict(ocg_nums)
+                    .map(Value::Dict)
+                    .map_err(WriteError::InvalidObject)
+            })
+            .collect::<Result<Vec<Value>, WriteError>>()?;
+        dict = dict.insert("Configs", Value::Array(Array(configs)));
+    }
+    Ok(dict)
 }

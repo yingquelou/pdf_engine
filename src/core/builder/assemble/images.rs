@@ -16,6 +16,20 @@ pub(super) fn validate_thumbnail(img: &ImageData) -> Result<(), String> {
     if img.image_mask {
         return Err("thumbnail must not be an image mask".into());
     }
+    // 12.3.4：缩略图只有 Width/Height/ColorSpace/BitsPerComponent/Decode
+    // 有意义，其余条目阅读器应忽略；写端不产出这类无效条目。
+    if img.smask.is_some()
+        || img.mask.is_some()
+        || !img.alternates.is_empty()
+        || img.intent.is_some()
+        || img.oc.is_some()
+        || img.metadata.is_some()
+    {
+        return Err(
+            "thumbnail must not carry /SMask, /Mask, /Alternates, /Intent, /OC or /Metadata"
+                .into(),
+        );
+    }
     let supported = match &img.color_space {
         ColorSpace::DeviceGray | ColorSpace::DeviceRGB => true,
         ColorSpace::Indexed(indexed) => matches!(

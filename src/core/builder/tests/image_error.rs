@@ -149,9 +149,13 @@ fn invalid_smask_parameters_fail_the_build() {
         }
     }
 
+    // Table 145：尺寸一致性只在带 /Matte 时是 shall。
     assert_image_rejected(
-        base_with(gray_mask(1, 1, vec![0])),
-        "SMask dimensions 1x1 do not match image 2x2",
+        ImageData {
+            matte: Some(vec![0.0, 0.0, 0.0]),
+            ..base_with(gray_mask(1, 1, vec![0]))
+        },
+        "SMask with /Matte dimensions 1x1 do not match image 2x2",
     );
     assert_image_rejected(
         base_with(ImageData {

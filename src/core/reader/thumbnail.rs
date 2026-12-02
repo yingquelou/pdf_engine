@@ -11,7 +11,7 @@ use std::fmt;
 use crate::core::reader::color_space::ColorSpaceModel;
 use crate::core::reader::image::{ImageError, ImageModel};
 use crate::core::reader::page_content::PageContentError;
-use crate::core::types::Document;
+use crate::core::types::{Dict, Document, Value};
 
 #[cfg(test)]
 mod tests;
@@ -71,7 +71,12 @@ impl Document {
         let Some(value) = dict.get("Thumb") else {
             return Ok(None);
         };
-        let image = self.image(value).map_err(ThumbnailError::Image)?;
+        // 12.3.4 明示缩略图只有下列条目有意义，其余（如 `/SMask`、`/Mask`、
+        // `/Alternates`、`/OC`、`/Metadata`）应被忽略。先剥掉被忽略的条目再
+        // 交给通用图像解析器，避免缩略图因无意义的条目形态异常而被误拒绝。
+        let image = self
+            .image(&self.thumbnail_image_value(value)?)
+            .map_err(ThumbnailError::Image)?;
         if image.image_mask {
             return Err(invalid("page /Thumb must not be an image mask"));
         }
@@ -82,6 +87,44 @@ impl Document {
             ));
         }
         Ok(Some(image))
+    }
+
+    /// 按 12.3.4 剥掉缩略图无意义条目，保留五个有效条目及流解码所需键。
+    fn thumbnail_image_value(&self, value: &Value) -> Result<Value, ThumbnailError> {
+        let resolved = match value {
+            Value::Ref(num, _) => match self.get_object(*num) {
+                Ok(Some(object)) => object.value,
+                // 未解析的引用交回通用图像解析器，给出与既有行为一致的
+                // 类型化 `ImageError`。
+                Ok(None) | Err(_) => return Ok(value.clone()),
+            },
+            _ => value.clone(),
+        };
+        let Value::Stream(dict, data) = resolved else {
+            // 非流值交回通用图像解析器给出类型化错误。
+            return Ok(resolved);
+        };
+        const MEANINGFUL: [&str; 11] = [
+            "Type",
+            "Subtype",
+            "Width",
+            "Height",
+            "ColorSpace",
+            "BitsPerComponent",
+            "Decode",
+            "Length",
+            "Filter",
+            "DecodeParms",
+            // 12.3.4 禁止缩略图是图像蒙版；保留该键以便给出针对性的拒绝。
+            "ImageMask",
+        ];
+        let mut clean = Dict::new();
+        for (key, entry) in &dict.0 {
+            if MEANINGFUL.contains(&key.as_str()) {
+                clean = clean.insert(key.clone(), entry.clone());
+            }
+        }
+        Ok(Value::Stream(clean, data))
     }
 }
 

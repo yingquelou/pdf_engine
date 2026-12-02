@@ -1,6 +1,7 @@
 //! 可选内容组（`/OCG`）与目录 `/OCProperties` 写端测试。
 
 use super::*;
+use crate::core::reader::optional_content::BaseState;
 use crate::core::types::{PdfTextString, PdfVersion};
 
 fn page_dict(doc: &Document, index: i64) -> Dict {
@@ -290,4 +291,112 @@ fn optional_content_requires_pdf_1_5() {
     b.build(&mut out)
         .expect("PDF 1.5 supports optional content");
     assert!(String::from_utf8_lossy(&out).contains("/OCProperties"));
+}
+
+#[test]
+fn alternate_configurations_write_configs_and_roundtrip_through_reader() {
+    let mut b = PdfBuilder::with_version(PdfVersion::V1_5);
+    let p = b.page(PageSize::A4);
+    let first = b.optional_content_group(&OptionalContentGroup::new("First"));
+    let second = b.optional_content_group(&OptionalContentGroup::new("Second"));
+    b.begin_optional_content(p, first);
+    b.text(p, &Font::helvetica(12.0), 72.0, 700.0, "A");
+    b.end_optional_content(p);
+    b.begin_optional_content(p, second);
+    b.text(p, &Font::helvetica(12.0), 72.0, 680.0, "B");
+    b.end_optional_content(p);
+    b.optional_content_configuration(
+        OptionalContentConfiguration::new("Print layout")
+            .with_creator("test")
+            .with_base_state(ConfigurationBaseState::Off)
+            .with_on(&[first])
+            .with_off(&[second])
+            .with_intents(&["View", "Print"])
+            .with_list_mode("VisiblePages")
+            .with_radio_group(&[second]),
+    );
+    let doc = b.assemble_document().expect("assemble");
+
+    let catalog = catalog(&doc);
+    let props = catalog
+        .get("OCProperties")
+        .and_then(Value::as_dict)
+        .expect("/OCProperties");
+    let configs = props
+        .get("Configs")
+        .and_then(Value::as_array)
+        .expect("/Configs array");
+    assert_eq!(configs.len(), 1);
+    let config = configs
+        .iter()
+        .next()
+        .expect("one config")
+        .as_dict()
+        .expect("config dictionary");
+    assert_eq!(
+        config.get("BaseState").and_then(Value::as_name),
+        Some("OFF")
+    );
+    assert!(config.get("Creator").is_some());
+    assert_eq!(
+        config.get("ListMode").and_then(Value::as_name),
+        Some("VisiblePages")
+    );
+    assert_eq!(
+        config
+            .get("RBGroups")
+            .and_then(Value::as_array)
+            .expect("/RBGroups")
+            .len(),
+        1
+    );
+
+    // 读端类型化回读：备用配置及其可见性语义与写端同源。
+    let typed = doc
+        .optional_content_properties()
+        .expect("typed properties")
+        .expect("properties exist");
+    assert_eq!(typed.configs.len(), 1);
+    let typed_config = &typed.configs[0];
+    assert_eq!(typed_config.name.as_deref(), Some("Print layout"));
+    assert_eq!(typed_config.creator.as_deref(), Some("test"));
+    assert_eq!(typed_config.base_state, BaseState::Off);
+    assert_eq!(typed_config.intent, vec!["View", "Print"]);
+    assert_eq!(typed_config.list_mode.as_deref(), Some("VisiblePages"));
+    assert_eq!(typed_config.radio_groups.len(), 1);
+    let first_num = typed.groups[0].object;
+    let second_num = typed.groups[1].object;
+    assert_eq!(typed.is_visible_in("Print layout", first_num), Some(true));
+    assert_eq!(typed.is_visible_in("Print layout", second_num), Some(false));
+}
+
+#[test]
+fn invalid_alternate_configuration_fails_with_zero_bytes() {
+    let mut b = PdfBuilder::with_version(PdfVersion::V1_5);
+    let p = b.page(PageSize::A4);
+    let group = b.optional_content_group(&OptionalContentGroup::new("Layer"));
+    b.begin_optional_content(p, group);
+    b.end_optional_content(p);
+    b.optional_content_configuration(
+        OptionalContentConfiguration::new("Broken").with_on(&[99]),
+    );
+    let mut out = Vec::new();
+    let error = b
+        .build(&mut out)
+        .expect_err("unknown group handle must be rejected");
+    assert!(matches!(&error, WriteError::InvalidObject(_)), "{error}");
+    assert!(out.is_empty(), "failed build must emit no bytes");
+
+    let mut b = PdfBuilder::with_version(PdfVersion::V1_5);
+    let p = b.page(PageSize::A4);
+    let group = b.optional_content_group(&OptionalContentGroup::new("Layer"));
+    b.begin_optional_content(p, group);
+    b.end_optional_content(p);
+    b.optional_content_configuration(
+        OptionalContentConfiguration::new("Broken").with_list_mode("Bogus"),
+    );
+    let mut out = Vec::new();
+    let error = b.build(&mut out).expect_err("bad list mode must be rejected");
+    assert!(matches!(&error, WriteError::InvalidObject(_)), "{error}");
+    assert!(out.is_empty(), "failed build must emit no bytes");
 }

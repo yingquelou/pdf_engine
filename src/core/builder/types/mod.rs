@@ -120,7 +120,9 @@ pub use opi::{
     Opi13Dictionary, Opi20Dictionary, OpiColor, OpiColorType, OpiInks, OpiProxy, OpiTagText,
     OpiVersion,
 };
-pub use optional_content::OptionalContentGroup;
+pub use optional_content::{
+    ConfigurationBaseState, OptionalContentConfiguration, OptionalContentGroup,
+};
 pub(crate) use optional_content::text_string_value;
 pub use output_intent::{OutputIntent, OutputIntentProfile};
 pub use page_box::PageBoundaries;

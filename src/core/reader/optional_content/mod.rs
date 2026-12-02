@@ -7,16 +7,20 @@
 //! whose group the default configuration turns off; XObjects are not yet
 //! filtered by group.
 
+mod configs;
 mod error;
 mod model;
 mod parse;
 mod visibility;
 
+pub use configs::{AlternateConfiguration, UsageApplication, UsageEvent};
 pub use error::OptionalContentError;
 pub use model::{
     BaseState, OptionalContentConfiguration, OptionalContentGroup, OptionalContentProperties,
 };
 pub use visibility::membership_visibility;
 
+#[cfg(test)]
+mod configs_tests;
 #[cfg(test)]
 mod tests;

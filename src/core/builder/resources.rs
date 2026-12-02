@@ -1,6 +1,6 @@
 use super::{
-    EmbeddedFile, Function, OptionalContentGroup, Pattern, PdfBuilder, Shading, ShadingPattern,
-    TilingPattern,
+    EmbeddedFile, Function, OptionalContentConfiguration, OptionalContentGroup, Pattern,
+    PdfBuilder, Shading, ShadingPattern, TilingPattern,
 };
 
 impl PdfBuilder {
@@ -14,6 +14,14 @@ impl PdfBuilder {
         let idx = self.optional_content_groups.len();
         self.optional_content_groups.push(group.clone());
         idx
+    }
+
+    /// 登记一个备用可选内容配置（§8.11.4.3 Table 101），写出到目录
+    /// `/OCProperties /Configs`。配置引用的组句柄须已由
+    /// [`PdfBuilder::optional_content_group`] 注册，且在 `build` 阶段校验；
+    /// 被配置引用的组即使未被页面标记也会写出 `/OCG` 对象。
+    pub fn optional_content_configuration(&mut self, config: OptionalContentConfiguration) {
+        self.optional_content_configurations.push(config);
     }
 
     /// 注册一个嵌入文件（7.11.3–7.11.4），返回文档级句柄。

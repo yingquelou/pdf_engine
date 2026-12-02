@@ -151,3 +151,23 @@ fn malformed_page_thumbnail_is_a_typed_error() {
         Err(ThumbnailError::Page(_))
     ));
 }
+
+#[test]
+fn thumbnail_ignores_entries_outside_table_30() {
+    // 12.3.4：只有五个条目有意义；无意义的 /SMask 形态即使非法也应忽略。
+    let mut extra = image(1, 1, "DeviceGray");
+    if let Value::Stream(ref mut dict, _) = extra {
+        *dict = dict.clone().insert("SMask", Value::Integer(999)).insert(
+            "Alternates",
+            Value::Array(Array(vec![Value::Integer(1)])),
+        );
+    }
+    let document = document_with_page(vec![("Thumb", Value::Ref(4, 0))], vec![(4, extra)]);
+    let thumbnail = document
+        .page_thumbnail(0)
+        .expect("ignored entries must not break a thumbnail")
+        .expect("present");
+    assert_eq!((thumbnail.width, thumbnail.height), (1, 1));
+    assert!(thumbnail.smask.is_none());
+    assert!(thumbnail.alternates.is_empty());
+}

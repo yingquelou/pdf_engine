@@ -396,6 +396,7 @@ fn builder_transparency_extensions_roundtrip_through_parser() {
     let form_group = reparsed
         .group(mask_dict.get("Group").expect("form /Group"))
         .expect("typed form group");
+    assert_eq!(form_group.type_name.as_deref(), Some("Group"));
     assert_eq!(form_group.subtype, GroupSubtype::Transparency);
     assert_eq!(
         form_group.color_space_raw,

@@ -159,3 +159,37 @@ fn invalid_page_thumbnails_are_rejected() {
     );
     assert!(out.is_empty(), "图像蒙版必须零字节");
 }
+
+#[test]
+fn thumbnail_rejects_entries_ignored_by_table_30() {
+    let base = rgb(1, 1, 0x80);
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    b.set_page_thumbnail(
+        p,
+        &ImageData {
+            smask: Some(Box::new(rgb(1, 1, 0))),
+            ..base.clone()
+        },
+    );
+    let mut out = Vec::new();
+    let error = b
+        .build(&mut out)
+        .expect_err("thumbnail /SMask must be rejected");
+    assert!(matches!(&error, WriteError::InvalidObject(_)), "{error}");
+    assert!(out.is_empty(), "failed build must emit no bytes");
+
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    b.set_page_thumbnail(
+        p,
+        &ImageData {
+            intent: Some(ImageIntent::Perceptual),
+            ..base
+        },
+    );
+    let mut out = Vec::new();
+    let error = b.build(&mut out).expect_err("thumbnail /Intent must be rejected");
+    assert!(matches!(&error, WriteError::InvalidObject(_)), "{error}");
+    assert!(out.is_empty(), "failed build must emit no bytes");
+}

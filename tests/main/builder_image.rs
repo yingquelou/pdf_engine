@@ -259,6 +259,69 @@ fn builder_soft_mask_image_roundtrips_through_parser() {
     assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("IMG"));
 }
 
+/// Table 145：软蒙版尺寸只在带 `/Matte` 时才须与父图相同。写端不得拒绝
+/// 无 `/Matte` 的不同尺寸软蒙版，读端也不得在类型化时报错。
+#[test]
+fn builder_smask_without_matte_allows_independent_dimensions() {
+    use pdf_engine::core::builder::{ColorSpace, Font, ImageData, PageSize, PdfBuilder};
+
+    let mask = ImageData {
+        intent: None,
+        alternates: Vec::new(),
+        oc: None,
+        metadata: None,
+        matte: None,
+        width: 1,
+        height: 1,
+        color_space: ColorSpace::DeviceGray,
+        bits: 8,
+        data: vec![128],
+        decode: None,
+        interpolate: false,
+        smask: None,
+        image_mask: false,
+        mask: None,
+        opi: None,
+    };
+    let img = ImageData {
+        intent: None,
+        alternates: Vec::new(),
+        oc: None,
+        metadata: None,
+        matte: None,
+        width: 2,
+        height: 2,
+        color_space: ColorSpace::DeviceRGB,
+        bits: 8,
+        data: vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120],
+        decode: None,
+        interpolate: false,
+        smask: Some(Box::new(mask)),
+        image_mask: false,
+        mask: None,
+        opi: None,
+    };
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    builder.text(page, &Font::helvetica(12.0), 72.0, 720.0, "MASK");
+    builder.image(page, 72.0, 600.0, 100.0, 100.0, &img);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("different-size SMask without /Matte must be writable");
+    let reparsed = parse_buf(&buf);
+
+    let typed = reparsed
+        .page_image(0, "Im1")
+        .expect("typed image parse")
+        .expect("Im1 should exist");
+    assert_eq!((typed.width, typed.height), (2, 2));
+    let smask = typed.smask.expect("SMask should be parsed");
+    assert_eq!((smask.width, smask.height), (1, 1));
+    assert!(smask.matte.is_none());
+    assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("MASK"));
+}
+
 /// 写入 → 重新解析：Stencil 蒙版、显式蒙版引用与 Colour Key 蒙版
 /// 应分别写出 `/ImageMask true`（无 ColorSpace）、`/Mask` 间接引用
 /// （指向独立的 1 位蒙版流）与 `/Mask` 整数区间数组。

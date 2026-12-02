@@ -32,7 +32,8 @@ fn soft_mask_and_smask_in_data_are_parsed() {
     assert_eq!(smask.color_space, Some(ColorSpaceModel::DeviceGray));
     assert_eq!(image.smask_in_data, Some(1));
 
-    let mismatched = doc_with(vec![
+    // Table 145：无 /Matte 时软蒙版尺寸与父图独立，读端应接受。
+    let independent = doc_with(vec![
         (
             20,
             stream(
@@ -42,9 +43,33 @@ fn soft_mask_and_smask_in_data_are_parsed() {
         ),
         (21, stream(image_dict(1, 1, "DeviceGray", 8), vec![0u8])),
     ]);
-    let error = mismatched.image(&Value::Ref(20, 0)).unwrap_err();
+    let image = independent
+        .image(&Value::Ref(20, 0))
+        .expect("different-size SMask without /Matte should parse");
+    let independent_smask = image.smask.expect("SMask");
+    assert_eq!((independent_smask.width, independent_smask.height), (1, 1));
+
+    // 带 /Matte 时尺寸一致性重新成为 shall，读端类型化拒绝。
+    let mismatched = doc_with(vec![
+        (
+            22,
+            stream(
+                image_dict(2, 2, "DeviceRGB", 8).insert("SMask", Value::Ref(23, 0)),
+                vec![0u8; 12],
+            ),
+        ),
+        (
+            23,
+            stream(
+                image_dict(1, 1, "DeviceGray", 8)
+                    .insert("Matte", Value::Array(Array(vec![Value::Integer(0); 3]))),
+                vec![0u8],
+            ),
+        ),
+    ]);
+    let error = mismatched.image(&Value::Ref(22, 0)).unwrap_err();
     assert!(
-        error.to_string().contains("SMask dimensions"),
+        error.to_string().contains("SMask with /Matte dimensions"),
         "unexpected error: {error}"
     );
 

@@ -3,6 +3,7 @@
 
 use crate::core::types::Dict;
 
+use super::configs::AlternateConfiguration;
 use super::visibility::membership_visibility;
 
 /// Default visibility of groups absent from `/ON` and `/OFF` (Table 101).
@@ -66,6 +67,8 @@ pub struct OptionalContentProperties {
     pub groups: Vec<OptionalContentGroup>,
     /// Default configuration `/D`; `None` when omitted.
     pub default: Option<OptionalContentConfiguration>,
+    /// Alternate configurations from `/Configs` (Table 100/101).
+    pub configs: Vec<AlternateConfiguration>,
 }
 
 impl OptionalContentProperties {
@@ -80,6 +83,19 @@ impl OptionalContentProperties {
         self.default
             .as_ref()
             .and_then(|configuration| configuration.is_visible(object))
+    }
+
+    /// Look up an alternate configuration by its `/Name`.
+    pub fn configuration(&self, name: &str) -> Option<&AlternateConfiguration> {
+        self.configs
+            .iter()
+            .find(|config| config.name.as_deref() == Some(name))
+    }
+
+    /// Visibility of an OCG under an alternate configuration (by `/Name`).
+    pub fn is_visible_in(&self, config: &str, object: i64) -> Option<bool> {
+        self.configuration(config)
+            .and_then(|config| config.is_visible(object))
     }
 
     /// Visibility of an optional content membership dictionary (OCMD,

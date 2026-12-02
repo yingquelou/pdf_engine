@@ -1,8 +1,10 @@
-//! 半色调字典的类型化读端模型（ISO 32000-1 §10.5.4 Table 168–170）。
+//! 半色调字典的类型化读端模型（ISO 32000-1 §10.5.4 Table 168–170、
+//! §10.5.5 Table 129/131/132/133）。
 //!
 //! [`Document::halftone`] 把 `/HT` 值解析为 [`HalftoneModel`]：类型 1 与
-//! 类型 2 半色调字典按字段校验并类型化；类型 3–5 字典、色料数组与
-//! 命名半色调（名称引用）保留原始值（`Unmodeled`），不猜测其语义。
+//! 类型 2 半色调字典按字段校验并类型化；阈值数组类型 6/10/16 为流，
+//! 按 Table 131/132/133 校验几何条目与样本长度并类型化；类型 3–5 字典、
+//! 色料数组与命名半色调（名称引用）保留原始值（`Unmodeled`），不猜测其语义。
 //! 半色调包装字典（`/DefaultHalftoneType` + 按色料条目）解析为
 //! [`CompositeHalftone`]，其色料值递归解析。
 
@@ -45,6 +47,55 @@ pub struct Type2Halftone {
     pub transfer_function: Option<Value>,
 }
 
+/// 类型 6 半色调：8 位阈值数组流（Table 131）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type6Halftone {
+    /// `/Width`：阈值数组宽度（设备像素，正整数）。
+    pub width: usize,
+    /// `/Height`：阈值数组高度（设备像素，正整数）。
+    pub height: usize,
+    /// 解码后的阈值样本（`Width × Height` 字节，行主序）。
+    pub samples: Vec<u8>,
+    /// 可选 `/TransferFunction`（函数字典/流或 `Identity` 名称）。
+    pub transfer_function: Option<Value>,
+    /// 未建模条目原值保留。
+    pub other: BTreeMap<String, Value>,
+}
+
+/// 类型 10 半色调：可带非零网屏角的 8 位阈值数组流（Table 132）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type10Halftone {
+    /// `/Xsquare`：上方正方形边长（设备像素，正整数）。
+    pub x_square: usize,
+    /// `/Ysquare`：下方正方形边长（设备像素，正整数）。
+    pub y_square: usize,
+    /// 解码后的阈值样本（`Xsquare² + Ysquare²` 字节）。
+    pub samples: Vec<u8>,
+    /// 可选 `/TransferFunction`。
+    pub transfer_function: Option<Value>,
+    /// 未建模条目原值保留。
+    pub other: BTreeMap<String, Value>,
+}
+
+/// 类型 16 半色调：16 位大端阈值数组流（Table 133，PDF 1.3）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type16Halftone {
+    /// `/Width`：第一（或唯一）矩形的宽（正整数）。
+    pub width: usize,
+    /// `/Height`：第一（或唯一）矩形的高（正整数）。
+    pub height: usize,
+    /// `/Width2`：可选第二矩形的宽（须与 `/Height2` 成对出现）。
+    pub width2: Option<usize>,
+    /// `/Height2`：可选第二矩形的高（须与 `/Width2` 成对出现）。
+    pub height2: Option<usize>,
+    /// 解码后的 16 位阈值样本（高位字节在前）。
+    pub samples: Vec<u16>,
+    /// 可选 `/TransferFunction`。
+    pub transfer_function: Option<Value>,
+    /// 未建模条目原值保留。
+    pub other: BTreeMap<String, Value>,
+}
+
 /// 半色调包装字典（Table 168）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompositeHalftone {
@@ -64,6 +115,12 @@ pub enum HalftoneModel {
     Type1(Type1Halftone),
     /// 类型 2 半色调字典。
     Type2(Type2Halftone),
+    /// 类型 6 阈值数组流。
+    Type6(Type6Halftone),
+    /// 类型 10 阈值数组流。
+    Type10(Type10Halftone),
+    /// 类型 16 阈值数组流。
+    Type16(Type16Halftone),
     /// 半色调包装字典。
     Composite(CompositeHalftone),
     /// 不建模的形态（类型 3–5 字典、色料数组、命名半色调引用），
@@ -81,10 +138,12 @@ impl Document {
         let resolved = self.resolve_graphics_state_value(value)?;
         match &resolved {
             Value::Name(_) => return Ok(HalftoneModel::Unmodeled(resolved)),
-            Value::Dict(_) => {}
+            // 阈值数组类型 6/10/16 以流承载（Table 131/132/133），
+            // 流字典与 /HT 的其它字典形态走同一解析入口。
+            Value::Dict(_) | Value::Stream(_, _) => {}
             _ => {
                 return Err(invalid(format!(
-                    "halftone must be a dictionary or name, got {}",
+                    "halftone must be a dictionary, stream or name, got {}",
                     resolved.type_name()
                 )));
             }
@@ -111,9 +170,18 @@ impl Document {
                 match kind {
                     1 => self.parse_type1(dict).map(HalftoneModel::Type1),
                     2 => self.parse_type2(dict).map(HalftoneModel::Type2),
+                    6 => self
+                        .parse_type6(dict, &resolved)
+                        .map(HalftoneModel::Type6),
+                    10 => self
+                        .parse_type10(dict, &resolved)
+                        .map(HalftoneModel::Type10),
+                    16 => self
+                        .parse_type16(dict, &resolved)
+                        .map(HalftoneModel::Type16),
                     3..=5 => Ok(HalftoneModel::Unmodeled(written.clone())),
                     other => Err(invalid(format!(
-                        "halftone /HalftoneType {other} is outside 1..=5"
+                        "halftone /HalftoneType {other} is not supported"
                     ))),
                 }
             }
@@ -165,6 +233,111 @@ impl Document {
         })
     }
 
+    fn parse_type6(
+        &self,
+        dict: &Dict,
+        stream: &Value,
+    ) -> Result<Type6Halftone, GraphicsStateError> {
+        let width = required_positive_integer(self, dict, "Width")?;
+        let height = required_positive_integer(self, dict, "Height")?;
+        let samples = self.halftone_stream_bytes(stream)?;
+        let expected = checked_area(width, height)?;
+        if samples.len() != expected {
+            return Err(invalid(format!(
+                "halftone type 6 stream has {} bytes, expected Width×Height = {expected}",
+                samples.len()
+            )));
+        }
+        Ok(Type6Halftone {
+            width,
+            height,
+            samples,
+            transfer_function: optional_transfer_function(self, dict)?,
+            other: unmodeled_entries(dict, &["Type", "HalftoneType", "HalftoneName", "Width", "Height", "TransferFunction"]),
+        })
+    }
+
+    fn parse_type10(
+        &self,
+        dict: &Dict,
+        stream: &Value,
+    ) -> Result<Type10Halftone, GraphicsStateError> {
+        let x_square = required_positive_integer(self, dict, "Xsquare")?;
+        let y_square = required_positive_integer(self, dict, "Ysquare")?;
+        let samples = self.halftone_stream_bytes(stream)?;
+        let expected = checked_area(x_square, x_square)?
+            .checked_add(checked_area(y_square, y_square)?)
+            .ok_or_else(|| invalid("halftone type 10 sample count overflow"))?;
+        if samples.len() != expected {
+            return Err(invalid(format!(
+                "halftone type 10 stream has {} bytes, expected Xsquare²+Ysquare² = {expected}",
+                samples.len()
+            )));
+        }
+        Ok(Type10Halftone {
+            x_square,
+            y_square,
+            samples,
+            transfer_function: optional_transfer_function(self, dict)?,
+            other: unmodeled_entries(dict, &["Type", "HalftoneType", "HalftoneName", "Xsquare", "Ysquare", "TransferFunction"]),
+        })
+    }
+
+    fn parse_type16(
+        &self,
+        dict: &Dict,
+        stream: &Value,
+    ) -> Result<Type16Halftone, GraphicsStateError> {
+        let width = required_positive_integer(self, dict, "Width")?;
+        let height = required_positive_integer(self, dict, "Height")?;
+        let (width2, height2) = match (dict.get("Width2"), dict.get("Height2")) {
+            (None, None) => (None, None),
+            (Some(w), Some(h)) => (
+                Some(positive_integer(self, w, "Width2")?),
+                Some(positive_integer(self, h, "Height2")?),
+            ),
+            _ => {
+                return Err(invalid(
+                    "halftone /Width2 and /Height2 must appear together"
+                ));
+            }
+        };
+        let mut cells = checked_area(width, height)?;
+        if let (Some(w2), Some(h2)) = (width2, height2) {
+            cells = cells
+                .checked_add(checked_area(w2, h2)?)
+                .ok_or_else(|| invalid("halftone type 16 cell count overflow"))?;
+        }
+        let expected = cells
+            .checked_mul(2)
+            .ok_or_else(|| invalid("halftone type 16 sample count overflow"))?;
+        let bytes = self.halftone_stream_bytes(stream)?;
+        if bytes.len() != expected {
+            return Err(invalid(format!(
+                "halftone type 16 stream has {} bytes, expected 2×cells = {expected}",
+                bytes.len()
+            )));
+        }
+        let samples = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        Ok(Type16Halftone {
+            width,
+            height,
+            width2,
+            height2,
+            samples,
+            transfer_function: optional_transfer_function(self, dict)?,
+            other: unmodeled_entries(dict, &["Type", "HalftoneType", "HalftoneName", "Width", "Height", "Width2", "Height2", "TransferFunction"]),
+        })
+    }
+
+    fn halftone_stream_bytes(&self, value: &Value) -> Result<Vec<u8>, GraphicsStateError> {
+        self.decode_stream_bytes(value)
+            .map_err(|error| invalid(format!("halftone stream: {error}")))
+    }
+
     fn parse_composite(&self, dict: &Dict) -> Result<CompositeHalftone, GraphicsStateError> {
         let default_type = match dict.get("DefaultHalftoneType") {
             None => None,
@@ -205,6 +378,64 @@ impl Document {
             other,
         })
     }
+}
+
+fn checked_area(width: usize, height: usize) -> Result<usize, GraphicsStateError> {
+    width
+        .checked_mul(height)
+        .ok_or_else(|| invalid("halftone geometry overflow"))
+}
+
+fn positive_integer(
+    document: &Document,
+    value: &Value,
+    key: &str,
+) -> Result<usize, GraphicsStateError> {
+    let resolved = document.resolve_graphics_state_value(value)?;
+    match resolved {
+        Value::Integer(value) if value > 0 => usize::try_from(value)
+            .map_err(|_| invalid(format!("halftone /{key} is too large"))),
+        Value::Float(value) if value.is_finite() && value.fract() == 0.0 && value > 0.0 => {
+            usize::try_from(value as u64)
+                .map_err(|_| invalid(format!("halftone /{key} is too large")))
+        }
+        _ => Err(invalid(format!("halftone /{key} must be a positive integer"))),
+    }
+}
+
+fn required_positive_integer(
+    document: &Document,
+    dict: &Dict,
+    key: &str,
+) -> Result<usize, GraphicsStateError> {
+    let value = dict
+        .get(key)
+        .ok_or_else(|| invalid(format!("halftone /{key} is required")))?;
+    positive_integer(document, value, key)
+}
+
+fn optional_transfer_function(
+    document: &Document,
+    dict: &Dict,
+) -> Result<Option<Value>, GraphicsStateError> {
+    let Some(value) = dict.get("TransferFunction") else {
+        return Ok(None);
+    };
+    let resolved = document.resolve_graphics_state_value(value)?;
+    match &resolved {
+        Value::Dict(_) | Value::Stream(_, _) | Value::Name(_) => Ok(Some(resolved)),
+        _ => Err(invalid(
+            "halftone /TransferFunction must be a function or name",
+        )),
+    }
+}
+
+fn unmodeled_entries(dict: &Dict, modeled: &[&str]) -> BTreeMap<String, Value> {
+    dict.0
+        .iter()
+        .filter(|(key, _)| !modeled.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 fn integer(document: &Document, value: &Value) -> Result<Option<i64>, GraphicsStateError> {

@@ -378,9 +378,12 @@ impl Document {
             None => None,
             Some(value) => {
                 let smask = self.image_depth(value, depth + 1)?;
-                if smask.width != width || smask.height != height {
+                // Table 145（raw L18098–L18103）：只有带 /Matte 时软蒙版
+                // 尺寸才须与父图相同；无 /Matte 时二者尺寸相互独立（两图
+                // 仍都映射到用户空间单位正方形）。
+                if smask.matte.is_some() && (smask.width != width || smask.height != height) {
                     return Err(invalid(format!(
-                        "SMask dimensions {}x{} do not match image {width}x{height}",
+                        "SMask with /Matte dimensions {}x{} do not match image {width}x{height}",
                         smask.width, smask.height
                     )));
                 }
