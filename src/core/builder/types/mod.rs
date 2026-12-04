@@ -109,7 +109,10 @@ pub(crate) use graphics_state::GraphicsStateFunctions;
 pub use graphics_state::{
     DashPattern, GraphicsState, GraphicsStateFont, SoftMask, SoftMaskSubtype,
 };
-pub use halftone::{Halftone, HalftoneDictionary, Type1Halftone, Type2Halftone};
+pub use halftone::{
+    Halftone, HalftoneDictionary, HalftoneValue, Type1Halftone, Type10Halftone, Type16Halftone,
+    Type2Halftone, Type6Halftone,
+};
 pub use image::{
     AlternateImage, CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceN, ICCBased, ImageData,
     ImageIntent, ImageMask, ImageOc, Indexed, Lab, Separation,

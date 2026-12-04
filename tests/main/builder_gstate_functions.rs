@@ -305,3 +305,86 @@ fn builder_graphics_state_roundtrips_through_parser() {
 
     assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("Hello"));
 }
+
+/// 写入 → 重新解析：类型 6/10/16 阈值半色调应写成流对象，读端以
+/// `HalftoneModel` 还原几何与全部阈值样本。
+#[test]
+fn builder_threshold_halftones_roundtrip_through_parser() {
+    use pdf_engine::core::builder::{
+        GraphicsState, Halftone, PageSize, PdfBuilder, Type10Halftone, Type16Halftone,
+        Type6Halftone,
+    };
+    use pdf_engine::core::reader::graphics_state::HalftoneModel;
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    builder.set_graphics_state(
+        page,
+        &GraphicsState::new().with_halftone_single(Halftone::Type6(Type6Halftone {
+            width: 2,
+            height: 2,
+            samples: vec![0, 85, 170, 255],
+            transfer_function: None,
+        })),
+    );
+    builder.set_graphics_state(
+        page,
+        &GraphicsState::new().with_halftone_single(Halftone::Type10(Type10Halftone {
+            x_square: 1,
+            y_square: 2,
+            samples: vec![5, 55, 105, 155, 205],
+            transfer_function: None,
+        })),
+    );
+    builder.set_graphics_state(
+        page,
+        &GraphicsState::new().with_halftone_single(Halftone::Type16(Type16Halftone {
+            width: 1,
+            height: 1,
+            width2: Some(1),
+            height2: Some(1),
+            samples: vec![0x0123, 0xFEDC],
+            transfer_function: None,
+        })),
+    );
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build threshold halftones");
+    let reparsed = parse_buf(&buf);
+    let page_dict = first_page_dict(&reparsed);
+    let resources = page_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("/Resources");
+    let states = reparsed
+        .ext_g_states(resources)
+        .expect("parse /ExtGState resources");
+
+    let ht = |name: &str| {
+        let state = states.get(name).expect(name);
+        let value = state.halftone.as_ref().expect("/HT").clone();
+        reparsed.halftone(&value).expect("typed halftone")
+    };
+    match ht("GS1") {
+        HalftoneModel::Type6(t) => {
+            assert_eq!((t.width, t.height), (2, 2));
+            assert_eq!(t.samples, vec![0, 85, 170, 255]);
+        }
+        other => panic!("expected type 6, got {other:?}"),
+    }
+    match ht("GS2") {
+        HalftoneModel::Type10(t) => {
+            assert_eq!((t.x_square, t.y_square), (1, 2));
+            assert_eq!(t.samples, vec![5, 55, 105, 155, 205]);
+        }
+        other => panic!("expected type 10, got {other:?}"),
+    }
+    match ht("GS3") {
+        HalftoneModel::Type16(t) => {
+            assert_eq!((t.width, t.height), (1, 1));
+            assert_eq!((t.width2, t.height2), (Some(1), Some(1)));
+            assert_eq!(t.samples, vec![0x0123, 0xFEDC]);
+        }
+        other => panic!("expected type 16, got {other:?}"),
+    }
+}

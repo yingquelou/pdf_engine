@@ -192,3 +192,129 @@ fn unknown_halftone_handle_fails_the_build() {
     );
     assert_build_error(&mut b, "/HT references unknown function handle 99");
 }
+
+#[test]
+fn threshold_halftone_type6_is_written_as_a_stream() {
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let halftone = Halftone::Type6(Type6Halftone {
+        width: 2,
+        height: 2,
+        samples: vec![0, 85, 170, 255],
+        transfer_function: None,
+    });
+    b.set_graphics_state(p, &GraphicsState::new().with_halftone_single(halftone));
+    let doc = b.assemble_document().expect("assemble");
+
+    let (_, gs) = ext_g_state(&doc, 0, "GS1");
+    let Value::Ref(num, _) = gs.get("HT").expect("/HT") else {
+        panic!("/HT should reference a threshold stream");
+    };
+    let object = doc.get_object(*num).expect("get object").expect("exists");
+    let Value::Stream(dict, _) = &object.value else {
+        panic!("threshold halftone should be a stream");
+    };
+    assert_eq!(dict.get("Type").and_then(Value::as_name), Some("Halftone"));
+    assert_eq!(dict.get("HalftoneType").and_then(Value::as_integer), Some(6));
+    assert_eq!(dict.get("Width").and_then(Value::as_integer), Some(2));
+    assert_eq!(dict.get("Height").and_then(Value::as_integer), Some(2));
+    assert_eq!(
+        &doc.decode_stream_bytes(&object.value).expect("decode")[..],
+        &[0, 85, 170, 255]
+    );
+}
+
+#[test]
+fn threshold_halftone_type10_and_type16_are_written_as_streams() {
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    // 类型 10：Xsquare=1、Ysquare=2 → 1+4=5 字节。
+    let t10 = Halftone::Type10(Type10Halftone {
+        x_square: 1,
+        y_square: 2,
+        samples: vec![0, 64, 128, 192, 255],
+        transfer_function: None,
+    });
+    b.set_graphics_state(p, &GraphicsState::new().with_halftone_single(t10));
+    // 类型 16：1×1 + 可选第二矩形 1×1 → 2 个 u16 = 4 字节。
+    let t16 = Halftone::Type16(Type16Halftone {
+        width: 1,
+        height: 1,
+        width2: Some(1),
+        height2: Some(1),
+        samples: vec![0x0123, 0xFEDC],
+        transfer_function: None,
+    });
+    b.set_graphics_state(p, &GraphicsState::new().with_halftone_single(t16));
+    let doc = b.assemble_document().expect("assemble");
+
+    for (index, expected_type, expected_len) in [(0, 10i64, 5usize), (1, 16, 4)] {
+        let (_, gs) = ext_g_state(&doc, 0, if index == 0 { "GS1" } else { "GS2" });
+        let Value::Ref(num, _) = gs.get("HT").expect("/HT") else {
+            panic!("/HT should reference a threshold stream");
+        };
+        let object = doc.get_object(*num).expect("get object").expect("exists");
+        let Value::Stream(dict, _) = &object.value else {
+            panic!("threshold halftone should be a stream");
+        };
+        assert_eq!(dict.get("HalftoneType").and_then(Value::as_integer), Some(expected_type));
+        let bytes = doc.decode_stream_bytes(&object.value).expect("decode");
+        assert_eq!(bytes.len(), expected_len);
+        if expected_type == 16 {
+            assert_eq!(bytes, vec![0x01, 0x23, 0xFE, 0xDC]);
+        }
+    }
+}
+
+#[test]
+fn invalid_threshold_halftones_fail_the_build() {
+    // 几何非正。
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    b.set_graphics_state(
+        p,
+        &GraphicsState::new().with_halftone_single(Halftone::Type6(Type6Halftone {
+            width: 0,
+            height: 2,
+            samples: vec![0; 2],
+            transfer_function: None,
+        })),
+    );
+    let mut out = Vec::new();
+    assert!(b.build(&mut out).is_err());
+    assert!(out.is_empty());
+
+    // 样本长度不符。
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    b.set_graphics_state(
+        p,
+        &GraphicsState::new().with_halftone_single(Halftone::Type6(Type6Halftone {
+            width: 2,
+            height: 2,
+            samples: vec![0; 3],
+            transfer_function: None,
+        })),
+    );
+    let mut out = Vec::new();
+    assert!(b.build(&mut out).is_err());
+    assert!(out.is_empty());
+
+    // /Width2 与 /Height2 不配对。
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    b.set_graphics_state(
+        p,
+        &GraphicsState::new().with_halftone_single(Halftone::Type16(Type16Halftone {
+            width: 1,
+            height: 1,
+            width2: Some(1),
+            height2: None,
+            samples: vec![0],
+            transfer_function: None,
+        })),
+    );
+    let mut out = Vec::new();
+    assert!(b.build(&mut out).is_err());
+    assert!(out.is_empty());
+}

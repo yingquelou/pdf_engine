@@ -30,7 +30,10 @@ use std::fmt;
 
 use crate::core::types::{Dict, Document, Value};
 
-pub use halftone::{CompositeHalftone, HalftoneModel, Type1Halftone, Type2Halftone};
+pub use halftone::{
+    CompositeHalftone, HalftoneModel, Type10Halftone, Type16Halftone, Type1Halftone,
+    Type2Halftone, Type6Halftone,
+};
 
 use super::ParseError;
 

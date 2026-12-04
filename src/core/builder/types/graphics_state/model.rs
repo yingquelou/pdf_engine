@@ -1,7 +1,7 @@
 use crate::core::types::Value;
 
 use super::super::Font;
-use super::super::halftone::HalftoneDictionary;
+use super::super::halftone::HalftoneValue;
 
 /// 虚线样式（`/D`）：交替的虚线段与间隔长度、相位。
 #[derive(Debug, Clone, PartialEq)]
@@ -194,8 +194,8 @@ pub struct GraphicsState {
     /// `/TR2` PostScript 传递函数 2 字典（PDF 1.3，弃用）：原样写出，
     /// 仅校验为字典，不解释其内部语义。
     pub transfer_function_2: Option<Value>,
-    /// `/HT` 半色调包装字典（PDF 1.3）。
-    pub halftone: Option<HalftoneDictionary>,
+    /// `/HT` 半色调：包装字典或直接半色调字典/阈值数组流（PDF 1.2/1.3）。
+    pub halftone: Option<HalftoneValue>,
     /// `/CS` 混合色彩空间参数（PDF 1.4；见 §11.6.3 与 PDF/VT-2 扩展）。
     ///
     /// 存储原样写出形态：一个 `Value::Name`（色彩空间名）或一个

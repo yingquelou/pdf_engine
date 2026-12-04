@@ -42,6 +42,49 @@ pub struct Type2Halftone {
     pub transfer_function: Option<usize>,
 }
 
+/// 类型 6 半色调：8 位阈值数组流（Table 131）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type6Halftone {
+    /// `/Width`：阈值数组宽度（设备像素，> 0）。
+    pub width: usize,
+    /// `/Height`：阈值数组高度（设备像素，> 0）。
+    pub height: usize,
+    /// 行主序阈值样本，长度须为 `width × height`。
+    pub samples: Vec<u8>,
+    /// 可选 `/TransferFunction` 函数句柄。
+    pub transfer_function: Option<usize>,
+}
+
+/// 类型 10 半色调：可带非零网屏角的 8 位阈值数组流（Table 132）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type10Halftone {
+    /// `/Xsquare`：上方正方形边长（设备像素，> 0）。
+    pub x_square: usize,
+    /// `/Ysquare`：下方正方形边长（设备像素，> 0）。
+    pub y_square: usize,
+    /// 阈值样本，长度须为 `Xsquare² + Ysquare²`。
+    pub samples: Vec<u8>,
+    /// 可选 `/TransferFunction` 函数句柄。
+    pub transfer_function: Option<usize>,
+}
+
+/// 类型 16 半色调：16 位大端阈值数组流（Table 133，PDF 1.3）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type16Halftone {
+    /// 第一（或唯一）矩形的宽（> 0）。
+    pub width: usize,
+    /// 第一（或唯一）矩形的高（> 0）。
+    pub height: usize,
+    /// 可选第二矩形的宽（须与 `height2` 成对出现）。
+    pub width2: Option<usize>,
+    /// 可选第二矩形的高（须与 `width2` 成对出现）。
+    pub height2: Option<usize>,
+    /// 高位字节在前的 16 位阈值样本，长度（半字数）须为矩形单元数之和。
+    pub samples: Vec<u16>,
+    /// 可选 `/TransferFunction` 函数句柄。
+    pub transfer_function: Option<usize>,
+}
+
 /// 已建模的单个半色调字典。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Halftone {
@@ -49,6 +92,48 @@ pub enum Halftone {
     Type1(Type1Halftone),
     /// 类型 2。
     Type2(Type2Halftone),
+    /// 类型 6：8 位阈值数组流。
+    Type6(Type6Halftone),
+    /// 类型 10：8 位阈值数组流（可带非零网屏角）。
+    Type10(Type10Halftone),
+    /// 类型 16：16 位大端阈值数组流。
+    Type16(Type16Halftone),
+}
+
+/// `/HT` 的值：半色调包装字典或直接半色调（阈值数组流）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum HalftoneValue {
+    /// 包装字典（Table 168）：默认类型 + 按色料覆盖。
+    Dictionary(HalftoneDictionary),
+    /// 直接半色调字典/流（类型 1/2 字典与 6/10/16 阈值流）。
+    Single(Halftone),
+}
+
+impl HalftoneValue {
+    pub(crate) fn function_handles(&self) -> Box<dyn Iterator<Item = usize> + '_> {
+        match self {
+            Self::Dictionary(dict) => Box::new(dict.function_handles()),
+            Self::Single(halftone) => Box::new(halftone.function_handles().into_iter().flatten()),
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Dictionary(dict) => dict.validate(),
+            Self::Single(halftone) => halftone.validate(),
+        }
+    }
+
+    pub(crate) fn to_value(
+        &self,
+        resolve: &mut impl FnMut(usize) -> Option<Value>,
+        resolve_stream: &mut impl FnMut(&Halftone) -> Option<i64>,
+    ) -> Result<Value, String> {
+        match self {
+            Self::Dictionary(dict) => dict.to_value(resolve, resolve_stream),
+            Self::Single(halftone) => halftone.to_value(resolve, resolve_stream),
+        }
+    }
 }
 
 /// 半色调包装字典（Table 168）：默认类型 + 按色料覆盖。
@@ -66,15 +151,59 @@ impl Halftone {
         match self {
             Self::Type1(t1) => [Some(t1.spot_function), t1.transfer_function],
             Self::Type2(t2) => [Some(t2.spot_function), t2.transfer_function],
+            Self::Type6(t) => [None, t.transfer_function],
+            Self::Type10(t) => [None, t.transfer_function],
+            Self::Type16(t) => [None, t.transfer_function],
         }
     }
 
-    /// 类型号（1 或 2）。
+    /// 类型号（1、2、6、10 或 16）。
     pub fn halftone_type(&self) -> u8 {
         match self {
             Self::Type1(_) => 1,
             Self::Type2(_) => 2,
+            Self::Type6(_) => 6,
+            Self::Type10(_) => 10,
+            Self::Type16(_) => 16,
         }
+    }
+
+    /// 阈值数组流的字典与原始字节；加网半色调（类型 1/2）返回 `None`。
+    pub(crate) fn threshold_stream(&self) -> Option<(Dict, Vec<u8>)> {
+        let mut dict = Dict::new()
+            .insert("Type", Value::Name("Halftone".into()))
+            .insert("HalftoneType", Value::Integer(self.halftone_type().into()));
+        let bytes = match self {
+            Self::Type1(_) | Self::Type2(_) => return None,
+            Self::Type6(t) => {
+                dict = dict
+                    .insert("Width", Value::Integer(t.width as i64))
+                    .insert("Height", Value::Integer(t.height as i64));
+                t.samples.clone()
+            }
+            Self::Type10(t) => {
+                dict = dict
+                    .insert("Xsquare", Value::Integer(t.x_square as i64))
+                    .insert("Ysquare", Value::Integer(t.y_square as i64));
+                t.samples.clone()
+            }
+            Self::Type16(t) => {
+                dict = dict
+                    .insert("Width", Value::Integer(t.width as i64))
+                    .insert("Height", Value::Integer(t.height as i64));
+                if let (Some(w2), Some(h2)) = (t.width2, t.height2) {
+                    dict = dict
+                        .insert("Width2", Value::Integer(w2 as i64))
+                        .insert("Height2", Value::Integer(h2 as i64));
+                }
+                let mut bytes = Vec::with_capacity(t.samples.len() * 2);
+                for sample in &t.samples {
+                    bytes.extend_from_slice(&sample.to_be_bytes());
+                }
+                bytes
+            }
+        };
+        Some((dict, bytes))
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -88,15 +217,83 @@ impl Halftone {
                 finite("type 2 /Angle", t2.angle)?;
                 non_negative("type 2 /Width", t2.width)?;
             }
+            Self::Type6(t) => {
+                positive_usize("type 6 /Width", t.width)?;
+                positive_usize("type 6 /Height", t.height)?;
+                let expected = t
+                    .width
+                    .checked_mul(t.height)
+                    .ok_or_else(|| "type 6 sample count overflow".to_string())?;
+                if t.samples.len() != expected {
+                    return Err(format!(
+                        "type 6 samples: expected Width×Height = {expected}, got {}",
+                        t.samples.len()
+                    ));
+                }
+            }
+            Self::Type10(t) => {
+                positive_usize("type 10 /Xsquare", t.x_square)?;
+                positive_usize("type 10 /Ysquare", t.y_square)?;
+                let expected = t
+                    .x_square
+                    .checked_mul(t.x_square)
+                    .and_then(|v| v.checked_add(t.y_square.checked_mul(t.y_square)?))
+                    .ok_or_else(|| "type 10 sample count overflow".to_string())?;
+                if t.samples.len() != expected {
+                    return Err(format!(
+                        "type 10 samples: expected Xsquare²+Ysquare² = {expected}, got {}",
+                        t.samples.len()
+                    ));
+                }
+            }
+            Self::Type16(t) => {
+                positive_usize("type 16 /Width", t.width)?;
+                positive_usize("type 16 /Height", t.height)?;
+                match (t.width2, t.height2) {
+                    (None, None) => {}
+                    (Some(w2), Some(h2)) => {
+                        positive_usize("type 16 /Width2", w2)?;
+                        positive_usize("type 16 /Height2", h2)?;
+                    }
+                    _ => {
+                        return Err("type 16 /Width2 and /Height2 must appear together".into());
+                    }
+                }
+                let mut cells = t
+                    .width
+                    .checked_mul(t.height)
+                    .ok_or_else(|| "type 16 cell count overflow".to_string())?;
+                if let (Some(w2), Some(h2)) = (t.width2, t.height2) {
+                    cells = cells
+                        .checked_add(w2.checked_mul(h2).ok_or_else(|| {
+                            "type 16 cell count overflow".to_string()
+                        })?)
+                        .ok_or_else(|| "type 16 cell count overflow".to_string())?;
+                }
+                if t.samples.len() != cells {
+                    return Err(format!(
+                        "type 16 samples: expected cells = {cells}, got {}",
+                        t.samples.len()
+                    ));
+                }
+            }
         }
         Ok(())
     }
 
-    /// 写成半色调字典；函数句柄经 `resolve` 解析为已写出的值。
+    /// 写成半色调值；函数句柄经 `resolve` 解析，阈值流句柄经 `resolve_stream`
+    /// 解析为预写出的流对象号。
     pub(crate) fn to_value(
         &self,
         resolve: &mut impl FnMut(usize) -> Option<Value>,
+        resolve_stream: &mut impl FnMut(&Halftone) -> Option<i64>,
     ) -> Result<Value, String> {
+        self.validate()?;
+        if self.threshold_stream().is_some() {
+            let num = resolve_stream(self)
+                .ok_or_else(|| "threshold halftone stream object was not allocated".to_string())?;
+            return Ok(Value::Ref(num, 0));
+        }
         let mut dict = Dict::new()
             .insert("Type", Value::Name("Halftone".into()))
             .insert("HalftoneType", Value::Integer(self.halftone_type().into()));
@@ -119,6 +316,7 @@ impl Halftone {
                 dict = insert_function(dict, "SpotFunction", Some(t2.spot_function), resolve)?;
                 dict = insert_function(dict, "TransferFunction", t2.transfer_function, resolve)?;
             }
+            Self::Type6(_) | Self::Type10(_) | Self::Type16(_) => unreachable!(),
         }
         Ok(Value::Dict(dict))
     }
@@ -171,13 +369,14 @@ impl HalftoneDictionary {
     pub(crate) fn to_value(
         &self,
         resolve: &mut impl FnMut(usize) -> Option<Value>,
+        resolve_stream: &mut impl FnMut(&Halftone) -> Option<i64>,
     ) -> Result<Value, String> {
         let mut dict = Dict::new().insert(
             "DefaultHalftoneType",
             Value::Integer(self.default_type.into()),
         );
         for (name, halftone) in &self.colorants {
-            dict = dict.insert(name.clone(), halftone.to_value(resolve)?);
+            dict = dict.insert(name.clone(), halftone.to_value(resolve, resolve_stream)?);
         }
         Ok(Value::Dict(dict))
     }
@@ -196,6 +395,13 @@ fn insert_function(
         .ok_or_else(|| format!("/{key} references unknown function handle {handle}"))?;
     dict = dict.insert(key.to_string(), value);
     Ok(dict)
+}
+
+fn positive_usize(what: &str, value: usize) -> Result<(), String> {
+    if value == 0 {
+        return Err(format!("{what} must be positive"));
+    }
+    Ok(())
 }
 
 fn positive(what: &str, value: f64) -> Result<(), String> {

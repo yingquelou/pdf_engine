@@ -1,8 +1,8 @@
 //! ExtGState 对象写出：先按引用写出函数类条目（`/TR` `/BG` `/BG2` `/UCR`
 //! `/UCR2`、`/SMask /TR` 与 `/HT` 内函数），再写图形状态参数字典。
 
-use crate::core::builder::{GraphicsStateFunctions, PdfBuilder};
-use crate::core::types::{Document, Object, PdfFeature, Value};
+use crate::core::builder::{GraphicsStateFunctions, Halftone, HalftoneValue, PdfBuilder};
+use crate::core::types::{Document, Object, PdfFeature, StreamData, Value};
 use crate::core::writer::WriteError;
 
 use super::plan::{FormPlan, PoolPlan};
@@ -30,6 +30,18 @@ impl PdfBuilder {
             doc.features.borrow_mut().insert(PdfFeature::Transparency);
         }
 
+        // 阈值数组流（§10.5.4 Table 131–133）：类型 6/10/16 的 `/HT` 必须
+        // 是流对象。先为每份阈值半色调写出流，供下面的 `/HT` 引用解析。
+        let mut halftone_stream_nums: Vec<(Halftone, i64)> = Vec::new();
+        for (state, _) in &pools.gs_pool {
+            if let Some(halftone) = &state.halftone {
+                halftone.validate().map_err(|message| {
+                    WriteError::InvalidObject(format!("invalid graphics state: /HT {message}"))
+                })?;
+                collect_threshold_streams(halftone, doc, num, &mut halftone_stream_nums)?;
+            }
+        }
+
         // 函数类条目（/TR /BG /BG2 /UCR /UCR2，以及 /SMask /TR 与 /HT 内
         // 函数）：只写被 ExtGState 引用的函数，同一句柄只写一次。Type 0/4
         // 分配独立流对象并返回引用；Type 2/3 内联为直接字典，Type 3 的子
@@ -38,11 +50,6 @@ impl PdfBuilder {
         let mut graphics_function_values: std::collections::BTreeMap<usize, Value> =
             std::collections::BTreeMap::new();
         for (state, _) in &pools.gs_pool {
-            if let Some(halftone) = &state.halftone {
-                halftone.validate().map_err(|message| {
-                    WriteError::InvalidObject(format!("invalid graphics state: /HT {message}"))
-                })?;
-            }
             let auxiliary = state.auxiliary_function_handles();
             for (role, handle) in state.function_handles().chain(auxiliary) {
                 let function = self.functions.get(handle).ok_or_else(|| {
@@ -93,9 +100,17 @@ impl PdfBuilder {
                 None => None,
                 Some(halftone) => {
                     let mut resolve = |handle| graphics_function_values.get(&handle).cloned();
-                    let value = halftone.to_value(&mut resolve).map_err(|message| {
-                        WriteError::InvalidObject(format!("invalid graphics state: /HT {message}"))
-                    })?;
+                    let mut resolve_stream = |halftone: &Halftone| {
+                        halftone_stream_nums
+                            .iter()
+                            .find(|(candidate, _)| candidate == halftone)
+                            .map(|(_, num)| *num)
+                    };
+                    let value = halftone.to_value(&mut resolve, &mut resolve_stream).map_err(
+                        |message| {
+                            WriteError::InvalidObject(format!("invalid graphics state: /HT {message}"))
+                        },
+                    )?;
                     Some(value)
                 }
             };
@@ -116,4 +131,46 @@ impl PdfBuilder {
         }
         Ok(())
     }
+}
+
+/// 为每份阈值半色调写流对象；相同内容只写一次（按值去重）。
+fn collect_threshold_streams(
+    value: &HalftoneValue,
+    doc: &mut Document,
+    num: &mut i64,
+    written: &mut Vec<(Halftone, i64)>,
+) -> Result<(), WriteError> {
+    match value {
+        HalftoneValue::Single(halftone) => write_one(halftone, doc, num, written),
+        HalftoneValue::Dictionary(dict) => {
+            for halftone in dict.colorants.values() {
+                write_one(halftone, doc, num, written)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn write_one(
+    halftone: &Halftone,
+    doc: &mut Document,
+    num: &mut i64,
+    written: &mut Vec<(Halftone, i64)>,
+) -> Result<(), WriteError> {
+    let Some((mut dict, bytes)) = halftone.threshold_stream() else {
+        return Ok(());
+    };
+    if written.iter().any(|(candidate, _)| candidate == halftone) {
+        return Ok(());
+    }
+    dict = dict.insert("Length", Value::Integer(bytes.len() as i64));
+    let object_num = *num;
+    *num += 1;
+    doc.set_object(Object::new(
+        object_num,
+        0,
+        Value::Stream(dict, StreamData::Owned(bytes)),
+    ));
+    written.push((halftone.clone(), object_num));
+    Ok(())
 }
