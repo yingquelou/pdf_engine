@@ -91,6 +91,10 @@ pub struct FormResources {
     /// [`PdfBuilder::color_space`](crate::core::builder::PdfBuilder::color_space)
     /// 的文档级句柄。
     pub color_spaces: Vec<usize>,
+    /// 表单自有渐变（资源名 `/Sh<n>`），元素为 `PdfBuilder::shading` 句柄。
+    pub shadings: Vec<usize>,
+    /// 表单自有图案（资源名 `/P<n>`），元素为 `PdfBuilder::pattern` 句柄。
+    pub patterns: Vec<usize>,
 }
 
 impl FormResources {
@@ -127,6 +131,18 @@ impl FormResources {
     /// `PdfBuilder::color_space`）。
     pub fn with_color_space(mut self, handle: usize) -> Self {
         self.color_spaces.push(handle);
+        self
+    }
+
+    /// 追加一个表单自有渐变（资源名 `/Sh<n>`，句柄来自 `PdfBuilder::shading`）。
+    pub fn with_shading(mut self, handle: usize) -> Self {
+        self.shadings.push(handle);
+        self
+    }
+
+    /// 追加一个表单自有图案（资源名 `/P<n>`，句柄来自 `PdfBuilder::pattern`）。
+    pub fn with_pattern(mut self, handle: usize) -> Self {
+        self.patterns.push(handle);
         self
     }
 }

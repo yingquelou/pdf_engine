@@ -129,11 +129,23 @@ impl PdfBuilder {
 
         // 渐变与着色图案：只为页面实际引用的句柄分配对象号。图案字典
         // 内联引用其渐变，因此图案内部的渐变不额外占用独立对象。
-        let used_shadings: std::collections::BTreeSet<usize> = self
+        let mut used_shadings: std::collections::BTreeSet<usize> = self
             .pages
             .iter()
             .flat_map(|p| p.shadings.iter().copied())
             .collect();
+        for form in &self.forms {
+            if let Some(resources) = &form.resources {
+                for &handle in &resources.shadings {
+                    if handle >= self.shadings.len() {
+                        return Err(WriteError::InvalidObject(format!(
+                            "form XObject: /Shading references unknown shading handle {handle}"
+                        )));
+                    }
+                    used_shadings.insert(handle);
+                }
+            }
+        }
         let mut shading_nums = vec![0i64; self.shadings.len()];
         for &handle in &used_shadings {
             self.shadings[handle]
@@ -142,11 +154,23 @@ impl PdfBuilder {
             shading_nums[handle] = *num;
             *num += 1;
         }
-        let used_patterns: std::collections::BTreeSet<usize> = self
+        let mut used_patterns: std::collections::BTreeSet<usize> = self
             .pages
             .iter()
             .flat_map(|p| p.patterns.iter().copied())
             .collect();
+        for form in &self.forms {
+            if let Some(resources) = &form.resources {
+                for &handle in &resources.patterns {
+                    if handle >= self.patterns.len() {
+                        return Err(WriteError::InvalidObject(format!(
+                            "form XObject: /Pattern references unknown pattern handle {handle}"
+                        )));
+                    }
+                    used_patterns.insert(handle);
+                }
+            }
+        }
         let mut pattern_nums = vec![0i64; self.patterns.len()];
         for &handle in &used_patterns {
             self.patterns[handle]

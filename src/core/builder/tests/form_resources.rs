@@ -443,3 +443,73 @@ fn unknown_form_color_space_handle_fails_the_build() {
     b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
     assert_build_error(&mut b, "unknown color space handle 99");
 }
+
+#[test]
+fn form_own_resources_write_shading_and_pattern_dictionaries() {
+    use crate::core::builder::{AxialShading, Function, Shading, TilingPattern};
+
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let function = Function::Exponential(
+        crate::core::builder::ExponentialFunction::new(vec![0.0, 1.0], 1.0)
+            .with_c0(vec![0.0])
+            .with_c1(vec![1.0]),
+    );
+    let shading = b.shading(&Shading::Axial(AxialShading::new(
+        ColorSpace::DeviceGray,
+        [0.0, 0.0, 10.0, 0.0],
+        function,
+    )));
+    let mut content = ContentStream::new();
+    content.rect(0.0, 0.0, 2.0, 2.0).fill();
+    let pattern = b.tiling_pattern(&TilingPattern::new(
+        [0.0, 0.0, 4.0, 4.0],
+        4.0,
+        4.0,
+        content,
+    ));
+    let mut form = form_with_resources();
+    form.resources = Some(
+        FormResources::new()
+            .with_shading(shading)
+            .with_pattern(pattern),
+    );
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let doc = b.assemble_document().expect("assemble");
+
+    let dict = form_dict(&doc);
+    let resources = dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let sh = resources
+        .get("Shading")
+        .and_then(Value::as_dict)
+        .expect("form /Shading");
+    let pt = resources
+        .get("Pattern")
+        .and_then(Value::as_dict)
+        .expect("form /Pattern");
+    assert!(sh.get("Sh1").and_then(Value::as_ref).is_some());
+    assert!(pt.get("P1").and_then(Value::as_ref).is_some());
+}
+
+#[test]
+fn unknown_form_shading_and_pattern_handles_fail_the_build() {
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let mut form = form_with_resources();
+    form.resources = Some(FormResources::new().with_shading(99));
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    assert_build_error(&mut b, "unknown shading handle 99");
+
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let mut form = form_with_resources();
+    form.resources = Some(FormResources::new().with_pattern(99));
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    assert_build_error(&mut b, "unknown pattern handle 99");
+}

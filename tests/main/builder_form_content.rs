@@ -585,3 +585,88 @@ fn builder_form_own_color_space_roundtrips_through_parser() {
         .expect("form /CS1");
     assert_eq!(value.as_name(), Some("DeviceRGB"));
 }
+
+/// 表单自有 `/Resources /Shading` 与 `/Pattern`（§8.10.1 Table 95）：
+/// 句柄经全局渐变/图案池写出为 `/Sh1`、`/P1` 间接引用。
+#[test]
+fn builder_form_own_shading_and_pattern_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{
+        AxialShading, ColorSpace, ExponentialFunction, FormResources, FormXObject, Function,
+        PageSize, PdfBuilder, Shading, TilingPattern,
+    };
+    use pdf_engine::core::content::{ContentStream, Op};
+
+    let mut inner = ContentStream::new();
+    inner.push(Op::PaintShading("Sh1".into()));
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    let function = Function::Exponential(
+        ExponentialFunction::new(vec![0.0, 1.0], 1.0)
+            .with_c0(vec![0.0])
+            .with_c1(vec![1.0]),
+    );
+    let shading = builder.shading(&Shading::Axial(AxialShading::new(
+        ColorSpace::DeviceGray,
+        [0.0, 0.0, 10.0, 0.0],
+        function,
+    )));
+    let mut tile = ContentStream::new();
+    tile.rect(0.0, 0.0, 2.0, 2.0).fill();
+    let pattern = builder.tiling_pattern(&TilingPattern::new(
+        [0.0, 0.0, 4.0, 4.0],
+        4.0,
+        4.0,
+        tile,
+    ));
+    let form = FormXObject::new([0.0, 0.0, 10.0, 10.0], inner).with_resources(
+        FormResources::new()
+            .with_shading(shading)
+            .with_pattern(pattern),
+    );
+    let handle = builder.form_xobject(&form);
+    builder.draw_form(page, handle, [1.0, 0.0, 0.0, 1.0, 10.0, 10.0]);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build form with shading/pattern");
+    let reparsed = parse_buf(&buf);
+    let page_dict = first_page_dict(&reparsed);
+    let form_ref = page_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .and_then(|resources| resources.get("XObject"))
+        .and_then(Value::as_dict)
+        .and_then(|xobjects| xobjects.get("Fm1"))
+        .and_then(Value::as_ref)
+        .expect("page /Fm1");
+    let form_object = reparsed
+        .get_object(form_ref.0)
+        .expect("form lookup")
+        .expect("form object");
+    let Value::Stream(form_dict, _) = &form_object.value else {
+        panic!("form should be a stream");
+    };
+    let resources = form_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let sh = resources
+        .get("Shading")
+        .and_then(Value::as_dict)
+        .expect("form /Shading");
+    let pt = resources
+        .get("Pattern")
+        .and_then(Value::as_dict)
+        .expect("form /Pattern");
+    let (sh_num, _) = sh.get("Sh1").and_then(Value::as_ref).expect("/Sh1");
+    let (pt_num, _) = pt.get("P1").and_then(Value::as_ref).expect("/P1");
+    let sh_object = reparsed
+        .get_object(sh_num)
+        .expect("shading object")
+        .expect("exists");
+    let pt_object = reparsed
+        .get_object(pt_num)
+        .expect("pattern object")
+        .expect("exists");
+    assert!(matches!(sh_object.value, Value::Dict(_) | Value::Stream(_, _)));
+    assert!(matches!(pt_object.value, Value::Dict(_) | Value::Stream(_, _)));
+}

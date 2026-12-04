@@ -114,6 +114,26 @@ impl PdfBuilder {
                     }
                     form_resources = form_resources.insert("ColorSpace", Value::Dict(cs_dict));
                 }
+                if !resources.shadings.is_empty() {
+                    let mut sh_dict = Dict::new();
+                    for (k, handle) in resources.shadings.iter().enumerate() {
+                        sh_dict = sh_dict.insert(
+                            format!("Sh{}", k + 1),
+                            Value::Ref(groups.shading_nums[*handle], 0),
+                        );
+                    }
+                    form_resources = form_resources.insert("Shading", Value::Dict(sh_dict));
+                }
+                if !resources.patterns.is_empty() {
+                    let mut p_dict = Dict::new();
+                    for (k, handle) in resources.patterns.iter().enumerate() {
+                        p_dict = p_dict.insert(
+                            format!("P{}", k + 1),
+                            Value::Ref(groups.pattern_nums[*handle], 0),
+                        );
+                    }
+                    form_resources = form_resources.insert("Pattern", Value::Dict(p_dict));
+                }
                 let mut properties = Dict::new();
                 for (k, group) in resources.optional_content.iter().enumerate() {
                     properties = properties.insert(
