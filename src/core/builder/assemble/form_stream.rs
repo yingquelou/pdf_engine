@@ -100,6 +100,20 @@ impl PdfBuilder {
                     }
                     form_resources = form_resources.insert("ExtGState", Value::Dict(gs_dict));
                 }
+                if !resources.color_spaces.is_empty() {
+                    let mut cs_dict = Dict::new();
+                    for (k, space) in resources.color_spaces.iter().enumerate() {
+                        let space = &self.color_spaces[*space];
+                        space.validate().map_err(|message| {
+                            WriteError::InvalidObject(format!("form XObject /ColorSpace: {message}"))
+                        })?;
+                        cs_dict = cs_dict.insert(
+                            format!("CS{}", k + 1),
+                            color_space_value(space, doc, num)?,
+                        );
+                    }
+                    form_resources = form_resources.insert("ColorSpace", Value::Dict(cs_dict));
+                }
                 let mut properties = Dict::new();
                 for (k, group) in resources.optional_content.iter().enumerate() {
                     properties = properties.insert(

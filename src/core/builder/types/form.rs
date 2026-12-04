@@ -87,6 +87,10 @@ pub struct FormResources {
     pub optional_content: Vec<usize>,
     /// 表单自有图形状态（资源名 `/GS<n>`，§8.4.5 Table 58）。
     pub graphics_states: Vec<GraphicsState>,
+    /// 表单自有命名颜色空间（资源名 `/CS<n>`），元素为
+    /// [`PdfBuilder::color_space`](crate::core::builder::PdfBuilder::color_space)
+    /// 的文档级句柄。
+    pub color_spaces: Vec<usize>,
 }
 
 impl FormResources {
@@ -116,6 +120,13 @@ impl FormResources {
     /// 追加一个表单自有图形状态（资源名 `/GS<n>`）。
     pub fn with_graphics_state(mut self, state: GraphicsState) -> Self {
         self.graphics_states.push(state);
+        self
+    }
+
+    /// 追加一个表单自有命名颜色空间（资源名 `/CS<n>`，句柄来自
+    /// `PdfBuilder::color_space`）。
+    pub fn with_color_space(mut self, handle: usize) -> Self {
+        self.color_spaces.push(handle);
         self
     }
 }

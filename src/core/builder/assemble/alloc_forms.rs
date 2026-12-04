@@ -232,6 +232,13 @@ impl PdfBuilder {
                 states.push(num);
             }
             form_gs_nums[handle] = states;
+            for space in &resources.color_spaces {
+                if *space >= self.color_spaces.len() {
+                    return Err(WriteError::InvalidObject(format!(
+                        "form XObject: /ColorSpace references unknown color space handle {space}"
+                    )));
+                }
+            }
         }
 
         Ok(FormPlan {

@@ -409,3 +409,37 @@ fn form_ext_gstate_shares_the_page_state_object() {
     let (form_num, _) = form_gs.get("GS1").and_then(Value::as_ref).expect("form /GS1");
     assert_eq!(page_num, form_num, "identical states should share one object");
 }
+
+#[test]
+fn form_own_resources_write_color_space_dictionary() {
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let space = b.color_space(&ColorSpace::DeviceRGB);
+    let mut form = form_with_resources();
+    form.resources = Some(FormResources::new().with_color_space(space));
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let doc = b.assemble_document().expect("assemble");
+
+    let dict = form_dict(&doc);
+    let resources = dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let cs = resources
+        .get("ColorSpace")
+        .and_then(Value::as_dict)
+        .expect("form /ColorSpace");
+    assert_eq!(cs.get("CS1").and_then(Value::as_name), Some("DeviceRGB"));
+}
+
+#[test]
+fn unknown_form_color_space_handle_fails_the_build() {
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let mut form = form_with_resources();
+    form.resources = Some(FormResources::new().with_color_space(99));
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    assert_build_error(&mut b, "unknown color space handle 99");
+}

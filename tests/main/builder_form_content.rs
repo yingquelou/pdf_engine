@@ -535,3 +535,53 @@ fn builder_form_own_ext_gstate_roundtrips_through_parser() {
     assert_eq!(gs.line_width, Some(2.5));
     assert_eq!(gs.fill_alpha, Some(0.5));
 }
+
+/// 表单自有 `/Resources /ColorSpace`（§8.10.1 Table 95）：命名颜色空间句柄
+/// 写为 `/CS1`，读端经 `page_resource("ColorSpace", …)` 解析同名资源。
+#[test]
+fn builder_form_own_color_space_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{
+        ColorSpace, FormResources, FormXObject, PageSize, PdfBuilder,
+    };
+    use pdf_engine::core::content::{ContentStream, Op};
+
+    let mut inner = ContentStream::new();
+    inner.push(Op::SetFillColorSpace("CS1".into()));
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    let space = builder.color_space(&ColorSpace::DeviceRGB);
+    let form = FormXObject::new([0.0, 0.0, 10.0, 10.0], inner)
+        .with_resources(FormResources::new().with_color_space(space));
+    let handle = builder.form_xobject(&form);
+    builder.draw_form(page, handle, [1.0, 0.0, 0.0, 1.0, 10.0, 10.0]);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build form with ColorSpace");
+    let reparsed = parse_buf(&buf);
+    let page_dict = first_page_dict(&reparsed);
+    let form_ref = page_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .and_then(|resources| resources.get("XObject"))
+        .and_then(Value::as_dict)
+        .and_then(|xobjects| xobjects.get("Fm1"))
+        .and_then(Value::as_ref)
+        .expect("page /Fm1");
+    let form_object = reparsed
+        .get_object(form_ref.0)
+        .expect("form lookup")
+        .expect("form object");
+    let Value::Stream(form_dict, _) = &form_object.value else {
+        panic!("form should be a stream");
+    };
+    let resources = form_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let value = resources
+        .get("ColorSpace")
+        .and_then(Value::as_dict)
+        .and_then(|colors| colors.get("CS1"))
+        .expect("form /CS1");
+    assert_eq!(value.as_name(), Some("DeviceRGB"));
+}
