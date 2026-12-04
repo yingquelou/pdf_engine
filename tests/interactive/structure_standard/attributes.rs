@@ -206,7 +206,6 @@ fn builder_table_headers_accept_arbitrary_bytes() {
         .expect("tree present");
     assert_eq!(tree.elements()[0].structure_type.as_str(), "Table");
     let th = &tree.elements()[1];
-    let td = &tree.elements()[2];
     assert_eq!(th.id.as_deref(), Some(header_id.as_slice()));
     let attrs = tree
         .standard_attributes(2)

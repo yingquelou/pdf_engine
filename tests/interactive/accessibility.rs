@@ -179,3 +179,50 @@ fn builder_artifact_property_lists_roundtrip_through_parser() {
         "特征画像应登记 Artifact /Subtype"
     );
 }
+
+/// 14.6/14.9：`/Span` 的属性表可用 `/Properties` 命名资源（间接属性表）
+/// 表达，读端经名称解析后仍可类型化读取 `/Lang` `/Alt` `/ActualText` `/E`。
+#[test]
+fn builder_span_with_named_property_table_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{Font, PageSize, PdfBuilder};
+    use pdf_engine::core::reader::accessibility::LanguageIdentifier;
+    use pdf_engine::core::types::{Dict, PdfVersion, Value};
+
+    let language = |value: &str| {
+        LanguageIdentifier::parse(value).unwrap_or_else(|error| panic!("{value:?}: {error}"))
+    };
+
+    let mut builder = PdfBuilder::with_version(PdfVersion::V1_5);
+    builder.set_document_language(language("en-US"));
+    let page = builder.page(PageSize::A4);
+    // 属性表含间接引用形态（这里用 /MCID 演示「值含间接引用 shall 做成命名
+    // 属性表」的通路），经 add_marked_content_properties 注册后写为 /MC<n>。
+    let properties = Dict::new()
+        .insert("Lang", Value::String("fr-CA".into()))
+        .insert("Alt", Value::String("etoile".into()))
+        .insert("ActualText", Value::String("star".into()))
+        .insert("E", Value::String("St.".into()));
+    let handle = builder.add_marked_content_properties(properties);
+    builder.begin_marked_properties(page, "Span", handle);
+    builder.text(page, &Font::helvetica(12.0), 72.0, 700.0, "A");
+    builder.end_marked_properties(page);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build named span properties");
+    let doc = parse_buf(&buf);
+    let sections = doc.page_marked_content(0).expect("marked content");
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].tag, "Span");
+    let parsed = sections[0]
+        .span_properties()
+        .expect("typed span properties")
+        .expect("Span property list");
+    assert_eq!(parsed.language, Some(language("fr-CA")));
+    assert_eq!(parsed.alternate_text.as_deref(), Some("etoile"));
+    assert_eq!(parsed.actual_text.as_deref(), Some("star"));
+    assert_eq!(parsed.expansion.as_deref(), Some("St."));
+    assert_eq!(
+        doc.page_marked_content_languages(0).expect("languages"),
+        vec![Some(language("fr-CA"))]
+    );
+}
