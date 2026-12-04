@@ -178,6 +178,7 @@ impl PdfBuilder {
         // 仅为实际绘制的表单分配；未提供资源的表单继续继承绘制页资源。
         let mut form_font_nums: Vec<Vec<i64>> = vec![Vec::new(); self.forms.len()];
         let mut form_image_nums: Vec<Vec<i64>> = vec![Vec::new(); self.forms.len()];
+        let mut form_gs_nums: Vec<Vec<i64>> = vec![Vec::new(); self.forms.len()];
         for &handle in &used_forms {
             let Some(resources) = self.forms[handle].resources.clone() else {
                 continue;
@@ -215,6 +216,22 @@ impl PdfBuilder {
                 images.push(obj_num);
             }
             form_image_nums[handle] = images;
+            // 图形状态已在 allocate_pools 中并入 gs_pool，此处只回读对象号。
+            let mut states = Vec::with_capacity(resources.graphics_states.len());
+            for state in &resources.graphics_states {
+                let num = pools
+                    .gs_pool
+                    .iter()
+                    .find(|(candidate, _)| candidate == state)
+                    .map(|(_, num)| *num)
+                    .ok_or_else(|| {
+                        WriteError::InvalidObject(
+                            "form XObject /ExtGState state was not allocated".into(),
+                        )
+                    })?;
+                states.push(num);
+            }
+            form_gs_nums[handle] = states;
         }
 
         Ok(FormPlan {
@@ -222,6 +239,7 @@ impl PdfBuilder {
             form_nums,
             form_font_nums,
             form_image_nums,
+            form_gs_nums,
         })
     }
 }

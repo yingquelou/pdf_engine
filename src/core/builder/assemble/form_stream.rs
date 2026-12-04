@@ -93,6 +93,13 @@ impl PdfBuilder {
                     }
                     form_resources = form_resources.insert("XObject", Value::Dict(xobj_dict));
                 }
+                if !forms.form_gs_nums[handle].is_empty() {
+                    let mut gs_dict = Dict::new();
+                    for (k, gnum) in forms.form_gs_nums[handle].iter().enumerate() {
+                        gs_dict = gs_dict.insert(format!("GS{}", k + 1), Value::Ref(*gnum, 0));
+                    }
+                    form_resources = form_resources.insert("ExtGState", Value::Dict(gs_dict));
+                }
                 let mut properties = Dict::new();
                 for (k, group) in resources.optional_content.iter().enumerate() {
                     properties = properties.insert(

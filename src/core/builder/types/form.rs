@@ -1,5 +1,6 @@
 //! Form XObject：可复用的自包含内容流。
 
+use super::graphics_state::GraphicsState;
 use super::opi::OpiProxy;
 use super::{ColorSpace, Font, ImageData, PieceInfo};
 use crate::core::content::ContentStream;
@@ -84,6 +85,8 @@ pub struct FormResources {
     pub images: Vec<ImageData>,
     /// 表单内容可选内容属性（资源名 `/OC<n>`），元素为文档级 OCG 句柄。
     pub optional_content: Vec<usize>,
+    /// 表单自有图形状态（资源名 `/GS<n>`，§8.4.5 Table 58）。
+    pub graphics_states: Vec<GraphicsState>,
 }
 
 impl FormResources {
@@ -107,6 +110,12 @@ impl FormResources {
     /// 追加一个可选内容属性（OCG 句柄）。
     pub fn with_optional_content(mut self, group: usize) -> Self {
         self.optional_content.push(group);
+        self
+    }
+
+    /// 追加一个表单自有图形状态（资源名 `/GS<n>`）。
+    pub fn with_graphics_state(mut self, state: GraphicsState) -> Self {
+        self.graphics_states.push(state);
         self
     }
 }

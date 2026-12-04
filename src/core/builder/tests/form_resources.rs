@@ -341,3 +341,71 @@ fn unknown_form_optional_content_handles_fail_the_build() {
     b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
     assert_build_error(&mut b, "unknown optional content group handle 5");
 }
+
+#[test]
+fn form_own_resources_write_ext_gstate_dictionary() {
+    use crate::core::builder::GraphicsState;
+
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let state = GraphicsState::new().with_line_width(2.5);
+    let resources = FormResources::new().with_graphics_state(state.clone());
+    let mut form = form_with_resources();
+    form.resources = Some(resources);
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let doc = b.assemble_document().expect("assemble");
+
+    let dict = form_dict(&doc);
+    let resources = dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let gs = resources
+        .get("ExtGState")
+        .and_then(Value::as_dict)
+        .expect("form /ExtGState");
+    let (num, _) = gs.get("GS1").and_then(Value::as_ref).expect("form /GS1");
+    let object = doc.get_object(num).expect("get object").expect("exists");
+    let value = object.value.as_dict().expect("ExtGState dictionary");
+    assert_eq!(
+        match value.get("LW") {
+            Some(Value::Float(number)) => Some(*number),
+            _ => None,
+        },
+        Some(2.5)
+    );
+}
+
+#[test]
+fn form_ext_gstate_shares_the_page_state_object() {
+    use crate::core::builder::GraphicsState;
+
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let state = GraphicsState::new().with_line_width(3.0);
+    b.set_graphics_state(p, &state);
+    let mut form = form_with_resources();
+    form.resources = Some(FormResources::new().with_graphics_state(state));
+    let handle = b.form_xobject(&form);
+    b.draw_form(p, handle, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let doc = b.assemble_document().expect("assemble");
+
+    let resources = page_resources(&doc);
+    let page_gs = resources
+        .get("ExtGState")
+        .and_then(Value::as_dict)
+        .expect("page /ExtGState");
+    let form_resources = form_dict(&doc);
+    let form_resources = form_resources
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let form_gs = form_resources
+        .get("ExtGState")
+        .and_then(Value::as_dict)
+        .expect("form /ExtGState");
+    let (page_num, _) = page_gs.get("GS1").and_then(Value::as_ref).expect("page /GS1");
+    let (form_num, _) = form_gs.get("GS1").and_then(Value::as_ref).expect("form /GS1");
+    assert_eq!(page_num, form_num, "identical states should share one object");
+}

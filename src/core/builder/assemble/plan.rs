@@ -80,6 +80,8 @@ pub(super) struct FormPlan {
     pub(super) form_font_nums: Vec<Vec<i64>>,
     /// 各表单自有图片资源 → 全局基图对象号。
     pub(super) form_image_nums: Vec<Vec<i64>>,
+    /// 各表单自有 ExtGState 资源 → 全局图形状态对象号。
+    pub(super) form_gs_nums: Vec<Vec<i64>>,
 }
 
 /// 可选内容组、渐变与图案的对象号分配结果。

@@ -140,6 +140,19 @@ impl PdfBuilder {
             }
             page_gs_nums.push(v);
         }
+        // 表单自有 ExtGState 资源并入同一去重池：与页面配置相同的状态复用
+        // 对象号，表单内容按 /GS<n> 引用（§8.10.1 Table 95）。
+        for form in &self.forms {
+            if let Some(resources) = &form.resources {
+                for state in &resources.graphics_states {
+                    if !gs_pool.iter().any(|(g, _)| g == state) {
+                        let n = *num;
+                        *num += 1;
+                        gs_pool.push((state.clone(), n));
+                    }
+                }
+            }
+        }
 
         // ExtGState 软蒙版的 /G 必须引用已注册且带 /Group 的 Form XObject。
         for (state, _) in &gs_pool {

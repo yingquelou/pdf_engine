@@ -484,3 +484,54 @@ fn builder_form_xobject_typed_reader_roundtrips_through_parser() {
     assert_eq!(parsed.struct_parent, None);
     assert_eq!(parsed.struct_parents, None);
 }
+
+/// 表单自有 `/Resources /ExtGState`（§8.10.1 Table 95）：写出的 `/GS1 gs`
+/// 引用应可由读端经表单资源字典解析为类型化 ExtGState。
+#[test]
+fn builder_form_own_ext_gstate_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{
+        FormResources, FormXObject, GraphicsState, PageSize, PdfBuilder,
+    };
+    use pdf_engine::core::content::{ContentStream, Op};
+
+    let mut inner = ContentStream::new();
+    inner.push(Op::SetExtGState("GS1".into()));
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    let state = GraphicsState::new().with_line_width(2.5).with_fill_alpha(0.5);
+    let form = FormXObject::new([0.0, 0.0, 10.0, 10.0], inner).with_resources(
+        FormResources::new().with_graphics_state(state),
+    );
+    let handle = builder.form_xobject(&form);
+    builder.draw_form(page, handle, [1.0, 0.0, 0.0, 1.0, 10.0, 10.0]);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build form with ExtGState");
+    let reparsed = parse_buf(&buf);
+    let page_dict = first_page_dict(&reparsed);
+    let form_ref = page_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .and_then(|resources| resources.get("XObject"))
+        .and_then(Value::as_dict)
+        .and_then(|xobjects| xobjects.get("Fm1"))
+        .and_then(Value::as_ref)
+        .expect("page /Fm1");
+    let form_object = reparsed
+        .get_object(form_ref.0)
+        .expect("form lookup")
+        .expect("form object");
+    let Value::Stream(form_dict, _) = &form_object.value else {
+        panic!("form should be a stream");
+    };
+    let resources = form_dict
+        .get("Resources")
+        .and_then(Value::as_dict)
+        .expect("form /Resources");
+    let states = reparsed
+        .ext_g_states(resources)
+        .expect("form /ExtGState resources");
+    let gs = states.get("GS1").expect("form /GS1");
+    assert_eq!(gs.line_width, Some(2.5));
+    assert_eq!(gs.fill_alpha, Some(0.5));
+}
