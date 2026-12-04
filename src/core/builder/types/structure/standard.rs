@@ -289,10 +289,14 @@ impl StructureAttribute {
         if !attributes.headers.is_empty() {
             let mut headers = Array::new();
             for id in &attributes.headers {
-                // Table 349 的 /Headers 是字节串；按每个字节一个 char 存放，
-                // 写出端仅接受 ASCII，故不会与 UTF-8 编码冲突。
-                headers =
-                    headers.push(Value::String(id.iter().map(|byte| *byte as char).collect()));
+                // Table 349 的 /Headers 是字节串：按十六进制串写出，任意字节
+                // （含 ≥0x80）均不经过 UTF-8 编码，读端逐字节还原。
+                use std::fmt::Write as _;
+                let mut hex = String::with_capacity(id.len() * 2);
+                for byte in id {
+                    let _ = write!(hex, "{byte:02X}");
+                }
+                headers = headers.push(Value::HexString(hex));
             }
             dict = dict.insert("Headers", Value::Array(headers));
         }

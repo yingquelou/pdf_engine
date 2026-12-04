@@ -166,3 +166,52 @@ fn builder_standard_structure_attributes_roundtrip_through_parser() {
         );
     }
 }
+
+/// Table 349 的 `/Headers` 是字节串数组：非 ASCII 字节应写出为十六进制串
+/// 并由读端逐字节还原（表头元素的 `/ID` 同样为字节串）。
+#[test]
+fn builder_table_headers_accept_arbitrary_bytes() {
+    use pdf_engine::core::builder::{
+        PageSize, PdfBuilder, StructureAttribute, StructureElement, StructureTree, TableAttributes,
+    };
+
+    let header_id: Vec<u8> = vec![0x00, 0x7F, 0x80, 0xFE, 0xFF];
+    let mut builder = PdfBuilder::new();
+    builder.page(PageSize::A4);
+    builder.set_structure_tree(
+        StructureTree::new().with_element(
+            StructureElement::new("Table")
+                .with_element(
+                    StructureElement::new("TH")
+                        .with_id(header_id.clone())
+                        .with_attribute(StructureAttribute::table(TableAttributes::new())),
+                )
+                .with_element(
+                    StructureElement::new("TD")
+                        .with_attribute(StructureAttribute::table(
+                            TableAttributes::new().with_header(header_id.clone()),
+                        )),
+                ),
+        ),
+    );
+
+    let mut buf = Vec::new();
+    builder
+        .build(&mut buf)
+        .expect("build table with binary header IDs");
+    let doc = parse_buf(&buf);
+    let tree = doc
+        .structure_tree()
+        .expect("structure tree")
+        .expect("tree present");
+    assert_eq!(tree.elements()[0].structure_type.as_str(), "Table");
+    let th = &tree.elements()[1];
+    let td = &tree.elements()[2];
+    assert_eq!(th.id.as_deref(), Some(header_id.as_slice()));
+    let attrs = tree
+        .standard_attributes(2)
+        .expect("TD standard attributes")
+        .table
+        .expect("table attributes");
+    assert_eq!(attrs.headers, vec![header_id]);
+}

@@ -342,11 +342,6 @@ fn require_headers(value: &Value, context: &str) -> Result<Vec<Vec<u8>>, WriteEr
                 "{context} /Headers entry {position} must not be empty"
             )));
         }
-        if bytes.iter().any(|byte| *byte > 0x7F) {
-            return Err(invalid(format!(
-                "{context} /Headers entry {position} must contain ASCII bytes only (0x00-0x7F)"
-            )));
-        }
         if !seen.insert(bytes.clone()) {
             return Err(invalid(format!(
                 "{context} /Headers entry {position} duplicates another /ID"
