@@ -334,3 +334,85 @@ fn image_unknown_oc_handle_fails_the_build() {
         "unknown optional content group handle 99",
     );
 }
+
+#[test]
+fn image_ocmd_writes_membership_dictionary_and_references_it() {
+    let mut b = PdfBuilder::new();
+    let a = b.optional_content_group(&OptionalContentGroup::new("A"));
+    let c = b.optional_content_group(&OptionalContentGroup::new("B"));
+    let ocmd = b.optional_content_membership(OptionalContentMembership::new(
+        vec![a, c],
+        MembershipPolicy::AllOn,
+    ));
+    let p = b.page(PageSize::A4);
+    b.image(p, 0.0, 0.0, 10.0, 10.0, &rgb(1, 1, 0).with_oc_membership(ocmd));
+    let s = render(&mut b);
+
+    let oc_num = referenced_number(&s, "OC");
+    assert!(s.contains("/Type /OCMD"), "{s}");
+    assert!(s.contains("/P /AllOn"), "{s}");
+    assert!(
+        s.contains(&format!("/OC {oc_num} 0 R")),
+        "图像 /OC 应指向 OCMD 对象: {s}"
+    );
+    assert!(s.contains("/OCGs [6 0 R 7 0 R]"), "{s}");
+}
+
+#[test]
+fn image_ocmd_visibility_expression_requires_pdf_1_6() {
+    let mut b = PdfBuilder::with_version(PdfVersion::V1_5);
+    let a = b.optional_content_group(&OptionalContentGroup::new("A"));
+    let ocmd = b.optional_content_membership(
+        OptionalContentMembership::new(vec![a], MembershipPolicy::AnyOn)
+            .with_expression(VisibilityExpression::not(VisibilityExpression::Group(a))),
+    );
+    let p = b.page(PageSize::A4);
+    b.image(p, 0.0, 0.0, 10.0, 10.0, &rgb(1, 1, 0).with_oc_membership(ocmd));
+    assert_version_error(&mut b, "OCMD /VE requires PDF 1.6");
+}
+
+#[test]
+fn image_unknown_ocmd_handle_fails_the_build() {
+    assert_image_rejected(
+        rgb(1, 1, 0).with_oc_membership(99),
+        "unknown optional content membership handle 99",
+    );
+}
+
+#[test]
+fn image_ocmd_with_unknown_group_fails_the_build() {
+    let mut b = PdfBuilder::new();
+    let ocmd = b.optional_content_membership(OptionalContentMembership::new(
+        vec![99],
+        MembershipPolicy::AnyOn,
+    ));
+    let p = b.page(PageSize::A4);
+    b.image(p, 0.0, 0.0, 10.0, 10.0, &rgb(1, 1, 0).with_oc_membership(ocmd));
+    let mut out = Vec::new();
+    let error = b.build(&mut out).expect_err("构建应失败");
+    assert!(
+        error.to_string().contains("unknown optional content group handle 99"),
+        "{error}"
+    );
+    assert!(out.is_empty(), "构建失败时不应写出任何字节");
+}
+
+#[test]
+fn image_ocmd_empty_and_expression_are_written() {
+    let mut b = PdfBuilder::new();
+    let a = b.optional_content_group(&OptionalContentGroup::new("A"));
+    let ocmd = b.optional_content_membership(
+        OptionalContentMembership::new(vec![a], MembershipPolicy::AnyOn).with_expression(
+            VisibilityExpression::or([
+                VisibilityExpression::Group(a),
+                VisibilityExpression::and([VisibilityExpression::Group(a)]),
+            ]),
+        ),
+    );
+    let p = b.page(PageSize::A4);
+    b.image(p, 0.0, 0.0, 10.0, 10.0, &rgb(1, 1, 0).with_oc_membership(ocmd));
+    let s = render(&mut b);
+    assert!(s.contains("/Type /OCMD"), "{s}");
+    assert!(s.contains("/VE [/Or"), "{s}");
+    assert!(s.contains("[/And"), "{s}");
+}

@@ -4,7 +4,7 @@
 
 use crate::core::builder::types::OpiProxy;
 
-use super::image_data::{AlternateImage, ImageData, ImageIntent, ImageMask};
+use super::image_data::{AlternateImage, ImageData, ImageIntent, ImageMask, ImageOc};
 
 impl ImageData {
     /// 设置 `/Decode` 数组。
@@ -73,7 +73,13 @@ impl ImageData {
 
     /// 设置 `/OC` 的可选内容组句柄（PDF 1.5）。
     pub fn with_oc(mut self, handle: usize) -> Self {
-        self.oc = Some(handle);
+        self.oc = Some(ImageOc::Group(handle));
+        self
+    }
+
+    /// 设置 `/OC` 的可选内容成员字典句柄（OCMD，§8.11.2.2，PDF 1.5）。
+    pub fn with_oc_membership(mut self, handle: usize) -> Self {
+        self.oc = Some(ImageOc::Membership(handle));
         self
     }
 

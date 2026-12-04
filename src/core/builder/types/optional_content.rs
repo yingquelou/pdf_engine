@@ -85,6 +85,174 @@ impl OptionalContentGroup {
     }
 }
 
+/// 可选内容成员字典（OCMD，§8.11.2.2 Table 99，PDF 1.5；`/VE` 自 1.6）。
+///
+/// 通过 [`PdfBuilder::optional_content_membership`] 注册取得句柄，再交给
+/// [`ImageData::with_oc_membership`] 作为图像 XObject 的 `/OC`。只有在
+/// `/OC` 中实际引用的成员字典才写出对象。
+///
+/// [`PdfBuilder::optional_content_membership`]: super::super::PdfBuilder::optional_content_membership
+/// [`ImageData::with_oc_membership`]: super::image::ImageData::with_oc_membership
+#[derive(Debug, Clone, PartialEq)]
+pub struct OptionalContentMembership {
+    /// `/OCGs`：参与可见性判定的可选内容组句柄；空表示成员字典不影响可见性。
+    pub groups: Vec<usize>,
+    /// `/P`：可见性策略，缺省 [`MembershipPolicy::AnyOn`]（Table 99）。
+    pub policy: MembershipPolicy,
+    /// `/VE`（PDF 1.6）：任意布尔可见性表达式；给出时优先于 `/P`。
+    pub expression: Option<VisibilityExpression>,
+}
+
+impl OptionalContentMembership {
+    /// 以一组 OCG 句柄和策略构造成员字典。
+    pub fn new(groups: impl Into<Vec<usize>>, policy: MembershipPolicy) -> Self {
+        Self {
+            groups: groups.into(),
+            policy,
+            expression: None,
+        }
+    }
+
+    /// 设置 `/VE` 可见性表达式（PDF 1.6）。
+    pub fn with_expression(mut self, expression: VisibilityExpression) -> Self {
+        self.expression = Some(expression);
+        self
+    }
+
+    pub(crate) fn validate(&self, group_count: usize) -> Result<(), String> {
+        for &handle in &self.groups {
+            if handle >= group_count {
+                return Err(format!(
+                    "OCMD /OCGs references unknown optional content group handle {handle}"
+                ));
+            }
+        }
+        if let Some(expression) = &self.expression {
+            expression.validate(group_count)?;
+        }
+        Ok(())
+    }
+
+    /// 校验并构造 `/OCMD` 字典（Table 99）。
+    pub(crate) fn to_dict(&self, ocg_nums: &[i64]) -> Result<Dict, String> {
+        self.validate(ocg_nums.len())?;
+        let mut dict = Dict::new().insert("Type", Value::Name("OCMD".into()));
+        if !self.groups.is_empty() {
+            let array = self
+                .groups
+                .iter()
+                .map(|&handle| Value::Ref(ocg_nums[handle], 0))
+                .collect();
+            dict = dict.insert("OCGs", Value::Array(Array(array)));
+        }
+        // 规范默认 AnyOn；单 OCG + AnyOn 时省略 /P，减少冗余对象。
+        let default = self.policy == MembershipPolicy::AnyOn && self.expression.is_none();
+        if !default {
+            dict = dict.insert("P", Value::Name(self.policy.as_name().into()));
+        }
+        if let Some(expression) = &self.expression {
+            dict = dict.insert("VE", expression.to_value(ocg_nums)?);
+        }
+        Ok(dict)
+    }
+}
+
+/// OCMD `/P` 可见性策略（Table 99）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MembershipPolicy {
+    AllOn,
+    AnyOn,
+    AnyOff,
+    AllOff,
+}
+
+impl MembershipPolicy {
+    pub(crate) fn as_name(self) -> &'static str {
+        match self {
+            Self::AllOn => "AllOn",
+            Self::AnyOn => "AnyOn",
+            Self::AnyOff => "AnyOff",
+            Self::AllOff => "AllOff",
+        }
+    }
+}
+
+/// OCMD `/VE` 可见性表达式（§8.11.2.2，PDF 1.6）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum VisibilityExpression {
+    /// OCG 句柄（叶节点）。
+    Group(usize),
+    /// `And`/`Or` 表达式；至少一个操作数。
+    And(Vec<VisibilityExpression>),
+    Or(Vec<VisibilityExpression>),
+    /// `Not` 表达式；恰好一个操作数。
+    Not(Box<VisibilityExpression>),
+}
+
+impl VisibilityExpression {
+    /// 构造 `And` 表达式。
+    pub fn and(operands: impl IntoIterator<Item = Self>) -> Self {
+        Self::And(operands.into_iter().collect())
+    }
+
+    /// 构造 `Or` 表达式。
+    pub fn or(operands: impl IntoIterator<Item = Self>) -> Self {
+        Self::Or(operands.into_iter().collect())
+    }
+
+    /// 构造 `Not` 表达式。
+    pub fn not(operand: Self) -> Self {
+        Self::Not(Box::new(operand))
+    }
+
+    fn validate(&self, group_count: usize) -> Result<(), String> {
+        match self {
+            Self::Group(handle) => {
+                if *handle >= group_count {
+                    return Err(format!(
+                        "OCMD /VE references unknown optional content group handle {handle}"
+                    ));
+                }
+                Ok(())
+            }
+            Self::And(items) | Self::Or(items) => {
+                if items.is_empty() {
+                    return Err("OCMD /VE And/Or requires at least one operand".into());
+                }
+                for item in items {
+                    item.validate(group_count)?;
+                }
+                Ok(())
+            }
+            Self::Not(item) => item.validate(group_count),
+        }
+    }
+
+    fn to_value(&self, ocg_nums: &[i64]) -> Result<Value, String> {
+        self.validate(ocg_nums.len())?;
+        Ok(match self {
+            Self::Group(handle) => Value::Ref(ocg_nums[*handle], 0),
+            Self::And(items) | Self::Or(items) => {
+                let operator = if matches!(self, Self::And(_)) {
+                    "And"
+                } else {
+                    "Or"
+                };
+                let mut array = Array::new().push(Value::Name(operator.into()));
+                for item in items {
+                    array = array.push(item.to_value(ocg_nums)?);
+                }
+                Value::Array(array)
+            }
+            Self::Not(item) => Value::Array(
+                Array::new()
+                    .push(Value::Name("Not".into()))
+                    .push(item.to_value(ocg_nums)?),
+            ),
+        })
+    }
+}
+
 /// 文本字符串统一用 UTF-16BE/PDFDocEncoding 编码后的大写十六进制写出，
 /// 避免非 ASCII 名称按 UTF-8 直写违反规范。
 pub(crate) fn text_string_value(text: &str) -> Value {

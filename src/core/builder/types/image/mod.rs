@@ -20,4 +20,4 @@ mod options;
 pub use color_space::{
     CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceN, ICCBased, Indexed, Lab, Separation,
 };
-pub use image_data::{AlternateImage, ImageData, ImageIntent, ImageMask};
+pub use image_data::{AlternateImage, ImageData, ImageIntent, ImageMask, ImageOc};

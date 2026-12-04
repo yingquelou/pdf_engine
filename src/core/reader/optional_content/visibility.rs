@@ -6,8 +6,8 @@ use crate::core::types::{Dict, Value};
 /// Evaluate an optional content membership dictionary (Table 100).
 ///
 /// `/VE` takes precedence over `/P`; without either, `/P` defaults to
-/// `/AllOn`. Returns `None` when the dictionary carries no `/OCGs` array, the
-/// policy is unknown, or the state of a referenced group cannot be
+/// `/AnyOn` (Table 99). Returns `None` when the dictionary carries no `/OCGs`
+/// array, the policy is unknown, or the state of a referenced group cannot be
 /// determined (for example an `/Unchanged` base state).
 pub fn membership_visibility(
     dict: &Dict,
@@ -17,7 +17,7 @@ pub fn membership_visibility(
         return visibility_expression(expression, is_visible);
     }
     let groups = dict.get("OCGs")?.as_array()?;
-    let policy = dict.get("P").and_then(Value::as_name).unwrap_or("AllOn");
+    let policy = dict.get("P").and_then(Value::as_name).unwrap_or("AnyOn");
     let mut any_visible = false;
     let mut any_hidden = false;
     for group in groups.iter() {

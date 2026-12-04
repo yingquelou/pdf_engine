@@ -112,8 +112,7 @@ pub use graphics_state::{
 pub use halftone::{Halftone, HalftoneDictionary, Type1Halftone, Type2Halftone};
 pub use image::{
     AlternateImage, CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceN, ICCBased, ImageData,
-    ImageIntent,
-    ImageMask, Indexed, Lab, Separation,
+    ImageIntent, ImageMask, ImageOc, Indexed, Lab, Separation,
 };
 pub use movie::{Movie, MovieActivation, MoviePlayback};
 pub use opi::{
@@ -121,7 +120,8 @@ pub use opi::{
     OpiVersion,
 };
 pub use optional_content::{
-    ConfigurationBaseState, OptionalContentConfiguration, OptionalContentGroup,
+    ConfigurationBaseState, MembershipPolicy, OptionalContentConfiguration,
+    OptionalContentGroup, OptionalContentMembership, VisibilityExpression,
 };
 pub(crate) use optional_content::text_string_value;
 pub use output_intent::{OutputIntent, OutputIntentProfile};

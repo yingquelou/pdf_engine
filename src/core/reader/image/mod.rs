@@ -67,4 +67,4 @@ pub use jbig2::{
     Jbig2Stream, parse_jbig2_segments,
 };
 pub use jpx::{JpxColorSpace, JpxComponent, JpxContainer, JpxHeader, parse_jpx_header};
-pub use model::{ImageMaskModel, ImageModel, ImageSamples};
+pub use model::{ImageMaskModel, ImageModel, ImageOptionalContent, ImageSamples};

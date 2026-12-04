@@ -1,6 +1,6 @@
 use super::{
-    EmbeddedFile, Function, OptionalContentConfiguration, OptionalContentGroup, Pattern,
-    PdfBuilder, Shading, ShadingPattern, TilingPattern,
+    EmbeddedFile, Function, OptionalContentConfiguration, OptionalContentGroup,
+    OptionalContentMembership, Pattern, PdfBuilder, Shading, ShadingPattern, TilingPattern,
 };
 
 impl PdfBuilder {
@@ -22,6 +22,18 @@ impl PdfBuilder {
     /// 被配置引用的组即使未被页面标记也会写出 `/OCG` 对象。
     pub fn optional_content_configuration(&mut self, config: OptionalContentConfiguration) {
         self.optional_content_configurations.push(config);
+    }
+
+    /// 注册一个可选内容成员字典（OCMD，§8.11.2.2 Table 99），返回文档级句柄。
+    ///
+    /// 句柄供 [`ImageData::with_oc_membership`](crate::core::builder::ImageData::with_oc_membership)
+    /// 作为图像 XObject 的 `/OC`；只有实际被 `/OC` 引用的成员字典才写出对象。
+    /// `/OCGs` 与 `/VE` 引用的组句柄须已由 [`PdfBuilder::optional_content_group`]
+    /// 注册，且在 `build` 阶段校验；`/VE` 要求 PDF ≥1.6。
+    pub fn optional_content_membership(&mut self, membership: OptionalContentMembership) -> usize {
+        let handle = self.optional_content_memberships.len();
+        self.optional_content_memberships.push(membership);
+        handle
     }
 
     /// 注册一个嵌入文件（7.11.3–7.11.4），返回文档级句柄。

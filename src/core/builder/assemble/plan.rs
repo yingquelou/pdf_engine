@@ -88,6 +88,10 @@ pub(super) struct GroupPlan {
     pub(super) used_ocgs: BTreeSet<usize>,
     /// 组句柄 → OCG 对象号。
     pub(super) ocg_nums: Vec<i64>,
+    /// 实际使用的可选内容成员字典句柄。
+    pub(super) used_ocmds: BTreeSet<usize>,
+    /// 成员字典句柄 → OCMD 对象号。
+    pub(super) ocmd_nums: Vec<i64>,
     /// 实际使用的渐变句柄。
     pub(super) used_shadings: BTreeSet<usize>,
     /// 渐变句柄 → 对象号。

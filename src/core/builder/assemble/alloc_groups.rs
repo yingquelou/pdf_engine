@@ -1,7 +1,7 @@
 //! 对象号分配（三）：可选内容组、渐变与图案——只为实际被引用的句柄分配
 //! 对象号，并在此完成组参数校验。
 
-use crate::core::builder::{Action, ImageData, ImageMask, PdfBuilder};
+use crate::core::builder::{Action, ImageData, ImageMask, ImageOc, PdfBuilder};
 use crate::core::writer::WriteError;
 
 use super::plan::{FormPlan, GroupPlan};
@@ -21,13 +21,17 @@ impl PdfBuilder {
             .iter()
             .flat_map(|p| p.optional_content.iter().copied())
             .collect();
-        // 图像字典 `/OC`（Table 89）与交替图像字典 `/OC`（Table 91）。
+        // 图像字典 `/OC`（Table 89）与交替图像字典 `/OC`（Table 91）：
+        // 直接 OCG 句柄并入 `used_ocgs`，OCMD 句柄单独收集并展开其引用。
+        let mut used_ocmds: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
         for page in &self.pages {
             for image in page.images.iter().chain(page.thumbnail.iter()) {
                 collect_image_ocgs(
                     image,
                     self.optional_content_groups.len(),
+                    self.optional_content_memberships.len(),
                     &mut used_ocgs,
+                    &mut used_ocmds,
                 )?;
             }
         }
@@ -54,7 +58,9 @@ impl PdfBuilder {
                     collect_image_ocgs(
                         image,
                         self.optional_content_groups.len(),
+                        self.optional_content_memberships.len(),
                         &mut used_ocgs,
+                        &mut used_ocmds,
                     )?;
                 }
             }
@@ -84,6 +90,27 @@ impl PdfBuilder {
                 used_ocgs.extend(group.iter().copied());
             }
         }
+        // OCMD（§8.11.2.2）：被图像 /OC 引用的成员字典须写出；其 /OCGs 与
+        // /VE 引用的组在分配 OCG 对象号前展开并校验，失败保持零字节。
+        for &handle in &used_ocmds {
+            let membership = &self.optional_content_memberships[handle];
+            // §8.11.2.2：`/VE` 自 PDF 1.6 引入。
+            if membership.expression.is_some() && self.version < crate::core::types::PdfVersion::V1_6 {
+                return Err(WriteError::UnsupportedVersion(format!(
+                    "OCMD /VE requires PDF 1.6, got {}",
+                    self.version.as_str()
+                )));
+            }
+            membership
+                .validate(self.optional_content_groups.len())
+                .map_err(|message| {
+                    WriteError::InvalidObject(format!("optional content membership: {message}"))
+                })?;
+            used_ocgs.extend(membership.groups.iter().copied());
+            if let Some(expression) = &membership.expression {
+                collect_expression_groups(expression, &mut used_ocgs);
+            }
+        }
         let mut ocg_nums = vec![0i64; self.optional_content_groups.len()];
         for &handle in &used_ocgs {
             self.optional_content_groups[handle]
@@ -92,6 +119,11 @@ impl PdfBuilder {
                     WriteError::InvalidObject(format!("optional content group: {message}"))
                 })?;
             ocg_nums[handle] = *num;
+            *num += 1;
+        }
+        let mut ocmd_nums = vec![0i64; self.optional_content_memberships.len()];
+        for &handle in &used_ocmds {
+            ocmd_nums[handle] = *num;
             *num += 1;
         }
 
@@ -127,6 +159,8 @@ impl PdfBuilder {
         Ok(GroupPlan {
             used_ocgs,
             ocg_nums,
+            used_ocmds,
+            ocmd_nums,
             used_shadings,
             shading_nums,
             used_patterns,
@@ -135,37 +169,77 @@ impl PdfBuilder {
     }
 }
 
-/// 收集图像 XObject 及其软蒙版、显式蒙版、交替图像引用的 OCG 句柄，
+/// 收集图像 XObject 及其软蒙版、显式蒙版、交替图像引用的 OCG/OCMD 句柄，
 /// 并校验句柄上界。
 fn collect_image_ocgs(
     image: &ImageData,
     group_count: usize,
+    membership_count: usize,
     used: &mut std::collections::BTreeSet<usize>,
+    used_ocmds: &mut std::collections::BTreeSet<usize>,
 ) -> Result<(), WriteError> {
-    if let Some(handle) = image.oc {
-        if handle >= group_count {
-            return Err(WriteError::InvalidObject(format!(
-                "image XObject: /OC references unknown optional content group handle {handle}"
-            )));
-        }
-        used.insert(handle);
+    if let Some(oc) = image.oc {
+        collect_image_oc(oc, group_count, membership_count, "image XObject", used, used_ocmds)?;
     }
     if let Some(smask) = &image.smask {
-        collect_image_ocgs(smask, group_count, used)?;
+        collect_image_ocgs(smask, group_count, membership_count, used, used_ocmds)?;
     }
     if let Some(ImageMask::Explicit(mask)) = &image.mask {
-        collect_image_ocgs(mask, group_count, used)?;
+        collect_image_ocgs(mask, group_count, membership_count, used, used_ocmds)?;
     }
     for alternate in &image.alternates {
-        if let Some(handle) = alternate.oc {
+        if let Some(oc) = alternate.oc {
+            collect_image_oc(oc, group_count, membership_count, "alternate image", used, used_ocmds)?;
+        }
+        collect_image_ocgs(&alternate.image, group_count, membership_count, used, used_ocmds)?;
+    }
+    Ok(())
+}
+
+fn collect_image_oc(
+    oc: ImageOc,
+    group_count: usize,
+    membership_count: usize,
+    where_: &str,
+    used: &mut std::collections::BTreeSet<usize>,
+    used_ocmds: &mut std::collections::BTreeSet<usize>,
+) -> Result<(), WriteError> {
+    match oc {
+        ImageOc::Group(handle) => {
             if handle >= group_count {
                 return Err(WriteError::InvalidObject(format!(
-                    "alternate image: /OC references unknown optional content group handle {handle}"
+                    "{where_}: /OC references unknown optional content group handle {handle}"
                 )));
             }
             used.insert(handle);
         }
-        collect_image_ocgs(&alternate.image, group_count, used)?;
+        ImageOc::Membership(handle) => {
+            if handle >= membership_count {
+                return Err(WriteError::InvalidObject(format!(
+                    "{where_}: /OC references unknown optional content membership handle {handle}"
+                )));
+            }
+            used_ocmds.insert(handle);
+        }
     }
     Ok(())
+}
+
+/// 递归收集 `/VE` 表达式引用的 OCG 句柄。
+fn collect_expression_groups(
+    expression: &crate::core::builder::VisibilityExpression,
+    used: &mut std::collections::BTreeSet<usize>,
+) {
+    use crate::core::builder::VisibilityExpression as E;
+    match expression {
+        E::Group(handle) => {
+            used.insert(*handle);
+        }
+        E::And(items) | E::Or(items) => {
+            for item in items {
+                collect_expression_groups(item, used);
+            }
+        }
+        E::Not(item) => collect_expression_groups(item, used),
+    }
 }

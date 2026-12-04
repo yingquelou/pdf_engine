@@ -229,8 +229,8 @@ fn membership_policy_matrix() {
     );
     assert_eq!(
         membership_visibility(&defaulted, &is_visible),
-        Some(false),
-        "/P defaults to /AllOn"
+        Some(true),
+        "/P defaults to /AnyOn (Table 99)"
     );
     assert_eq!(membership_visibility(&ocmd("Maybe"), &is_visible), None);
     assert_eq!(membership_visibility(&Dict::new(), &is_visible), None);

@@ -564,3 +564,82 @@ fn builder_image_masks_roundtrip_through_parser() {
     }
     assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("MASK"));
 }
+
+/// 写入 → 重新解析：图像 `/OC` 指向 OCMD 成员字典时，读端应还原为间接
+/// 引用且目标对象确为 `/Type /OCMD`，其 `/OCGs` 指向已写出的 OCG 对象。
+#[test]
+fn builder_image_ocmd_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{
+        ColorSpace, ImageData, ImageOc, MembershipPolicy, OptionalContentGroup,
+        OptionalContentMembership, PageSize, PdfBuilder,
+    };
+    use pdf_engine::core::reader::image::ImageOptionalContent;
+    use pdf_engine::core::types::Value;
+
+    let img = ImageData {
+        width: 1,
+        height: 1,
+        color_space: ColorSpace::DeviceRGB,
+        bits: 8,
+        data: vec![10, 20, 30],
+        decode: None,
+        interpolate: false,
+        intent: None,
+        alternates: Vec::new(),
+        matte: None,
+        smask: None,
+        image_mask: false,
+        mask: None,
+        oc: None,
+        metadata: None,
+        opi: None,
+    };
+
+    let mut builder = PdfBuilder::new();
+    let a = builder.optional_content_group(&OptionalContentGroup::new("Layer A"));
+    let b = builder.optional_content_group(&OptionalContentGroup::new("Layer B"));
+    let ocmd = builder.optional_content_membership(OptionalContentMembership::new(
+        vec![a, b],
+        MembershipPolicy::AnyOff,
+    ));
+    let page = builder.page(PageSize::A4);
+    builder.image(
+        page,
+        72.0,
+        600.0,
+        10.0,
+        10.0,
+        &ImageData {
+            oc: Some(ImageOc::Membership(ocmd)),
+            ..img
+        },
+    );
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build OCMD image");
+    let reparsed = parse_buf(&buf);
+
+    let typed = reparsed
+        .page_image(0, "Im1")
+        .expect("typed image parse")
+        .expect("Im1 should exist");
+    let object = match typed.oc.expect("image /OC") {
+        ImageOptionalContent::Reference { object, .. } => object,
+        other => panic!("expected indirect /OC reference, got {other:?}"),
+    };
+    let oc_object = reparsed
+        .get_object(object)
+        .expect("get OCMD object")
+        .expect("OCMD object exists");
+    let Value::Dict(dict) = &oc_object.value else {
+        panic!("OCMD should be a dictionary");
+    };
+    assert_eq!(dict.get("Type").and_then(Value::as_name), Some("OCMD"));
+    assert_eq!(dict.get("P").and_then(Value::as_name), Some("AnyOff"));
+    let groups = dict
+        .get("OCGs")
+        .and_then(Value::as_array)
+        .expect("OCGs array");
+    assert_eq!(groups.len(), 2);
+    assert!(groups.iter().all(|item| matches!(item, Value::Ref(_, _))));
+}

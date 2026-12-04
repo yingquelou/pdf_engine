@@ -128,8 +128,8 @@ pub(super) fn write_image(
                     if alternate.default_for_printing {
                         entry = entry.insert("DefaultForPrinting", Value::Bool(true));
                     }
-                    if let Some(handle) = alternate.oc {
-                        entry = entry.insert("OC", Value::Ref(groups.ocg_nums[handle], 0));
+                    if let Some(oc) = alternate.oc {
+                        entry = entry.insert("OC", oc_value(oc, groups));
                         doc.features
                             .borrow_mut()
                             .insert(PdfFeature::OptionalContent);
@@ -217,21 +217,30 @@ pub(super) fn write_image(
     Ok(())
 }
 
-/// 插入 `/OC` 间接引用（Table 89，PDF 1.5）；句柄已在
+/// `/OC` 的间接引用（Table 89，PDF 1.5）：指向 OCG 或 OCMD 对象；句柄已在
 /// `allocate_group_objects` 中收集并校验。
+fn oc_value(oc: crate::core::builder::ImageOc, groups: &GroupPlan) -> Value {
+    let num = match oc {
+        crate::core::builder::ImageOc::Group(handle) => groups.ocg_nums[handle],
+        crate::core::builder::ImageOc::Membership(handle) => groups.ocmd_nums[handle],
+    };
+    Value::Ref(num, 0)
+}
+
+/// 插入 `/OC` 间接引用（Table 89，PDF 1.5）。
 fn insert_oc(
     doc: &Document,
     dict: Dict,
-    oc: Option<usize>,
+    oc: Option<crate::core::builder::ImageOc>,
     groups: &GroupPlan,
 ) -> Dict {
-    let Some(handle) = oc else {
+    let Some(oc) = oc else {
         return dict;
     };
     doc.features
         .borrow_mut()
         .insert(PdfFeature::OptionalContent);
-    dict.insert("OC", Value::Ref(groups.ocg_nums[handle], 0))
+    dict.insert("OC", oc_value(oc, groups))
 }
 
 /// 插入 `/Metadata` 流（Table 89，PDF 1.4）：对象号在写出时分配，

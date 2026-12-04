@@ -69,7 +69,7 @@ pub use types::{
     GoTo3DViewSelection, GoToEAction, GoToETarget, GoToETargetAnnotation, GoToETargetPage,
     GoToETargetRelation, GraphicsState, GraphicsStateFont, GroupXObject, Halftone,
     HalftoneDictionary, HideAction, HideTarget, ICCBased, IconFit, IconScaleWhen, IconScaling,
-    ImageData, ImageIntent, ImageMask, Indexed, InlineAlign, Lab, LatticeMeshShading,
+    ImageData, ImageIntent, ImageMask, ImageOc, Indexed, InlineAlign, Lab, LatticeMeshShading,
     LayoutAttributes, LineEndStyle, LineHeight, LineIntent, LinkHighlightMode, ListAttributes,
     ListNumbering, Markup3D, Measure, MediaClip, MediaClipData, MediaClipSection,
     MediaClipSectionHandler, MediaClipSource, MediaDuration, MediaFit, MediaFloatingWindow,
@@ -79,7 +79,9 @@ pub use types::{
     MoviePlayback, NumberFormat, NumberFraction, NumberLabelOrder, NumberOrAuto, NumberOrFour,
     NumberOrNumbers, OcgStateOperation, OcgStateSequence, Opi13Dictionary, Opi20Dictionary,
     OpiColor, OpiColorType, OpiInks, OpiProxy, OpiTagText, OpiVersion,
-    OptionalContentConfiguration, OptionalContentGroup, OutputIntent, OutputIntentProfile, PageBoundaries, PageSize, PaintType, PdfAnnotation,
+    MembershipPolicy, OptionalContentConfiguration, OptionalContentGroup,
+    OptionalContentMembership, OutputIntent, OutputIntentProfile, PageBoundaries, PageSize,
+    PaintType, PdfAnnotation,
     PieceInfo, PieceInfoData, Placement, PolygonIntent, PrintFieldAttributes, PrintFieldChecked,
     PrintFieldRole, RadialShading, Rendition, RenditionAction, RenditionOperation, ReplyType,
     RubyAlign, RubyPosition, SampledFunction, SelectorRendition, Separation, SeparationInfo,
@@ -91,6 +93,7 @@ pub use types::{
     ThreeDActivation, ThreeDActivationPolicy, ThreeDAnimationStyle, ThreeDAnimationStyleType,
     ThreeDArtwork, ThreeDArtworkState, ThreeDBackground, ThreeDBackgroundType, ThreeDClipping,
     ThreeDColor, ThreeDCrossSection, ThreeDDeactivationPolicy, ThreeDFaceColor,
+    VisibilityExpression,
     ThreeDLightingScheme, ThreeDLightingSchemeType, ThreeDMatrixSource, ThreeDNode,
     ThreeDProjection, ThreeDProjectionBinding, ThreeDProjectionScale, ThreeDProjectionType,
     ThreeDRenderMode, ThreeDRenderModeType, ThreeDStreamFormat, ThreeDView, ThreeDViewSelection,
@@ -214,6 +217,8 @@ pub struct PdfBuilder {
     optional_content_groups: Vec<OptionalContentGroup>,
     /// 备用可选内容配置（Table 101）；写出到 `/OCProperties /Configs`。
     optional_content_configurations: Vec<OptionalContentConfiguration>,
+    /// 文档级可选内容成员字典池（OCMD，§8.11.2.2 Table 99）；图像 `/OC` 引用。
+    optional_content_memberships: Vec<OptionalContentMembership>,
     /// 目录 `/OutputIntents` 输出意图数组（14.11.5 Table 365）。
     output_intents: Vec<OutputIntent>,
     /// 页面 `/SeparationInfo` 分色页组（14.11.4 Table 364）。
@@ -312,6 +317,7 @@ impl PdfBuilder {
             forms: Vec::new(),
             optional_content_groups: Vec::new(),
             optional_content_configurations: Vec::new(),
+            optional_content_memberships: Vec::new(),
             output_intents: Vec::new(),
             separation_groups: Vec::new(),
             functions: Vec::new(),
@@ -355,6 +361,7 @@ impl PdfBuilder {
             forms: Vec::new(),
             optional_content_groups: Vec::new(),
             optional_content_configurations: Vec::new(),
+            optional_content_memberships: Vec::new(),
             output_intents: Vec::new(),
             separation_groups: Vec::new(),
             functions: Vec::new(),

@@ -69,6 +69,18 @@ impl PdfBuilder {
             doc.set_object(Object::new(groups.ocg_nums[handle], 0, Value::Dict(dict)));
         }
 
+        // 可选内容成员字典对象（§8.11.2.2 Table 99）：/Type /OCMD +
+        // /OCGs、/P 与可选 /VE；组引用在对象号分配阶段已解析。
+        for &handle in &groups.used_ocmds {
+            let membership = &self.optional_content_memberships[handle];
+            let dict = membership
+                .to_dict(&groups.ocg_nums)
+                .map_err(|message| {
+                    WriteError::InvalidObject(format!("optional content membership: {message}"))
+                })?;
+            doc.set_object(Object::new(groups.ocmd_nums[handle], 0, Value::Dict(dict)));
+        }
+
         // 渐变对象（Table 78 / Table 84 / Table 85）：Type 1–3 为字典，
         // Type 4/5 为位打包流；函数经 `write_function` 递归写出
         // （Type 0/4 分配独立流对象）。

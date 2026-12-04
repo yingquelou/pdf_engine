@@ -5,6 +5,15 @@ use crate::core::builder::types::OpiProxy;
 
 use super::color_space::ColorSpace;
 
+/// 图像字典的 `/OC`（Table 89，PDF 1.5）：可选内容组句柄或成员字典句柄。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageOc {
+    /// 直接引用一个 `/OCG` 对象。
+    Group(usize),
+    /// 引用一个可选内容成员字典（OCMD，§8.11.2.2 Table 99）。
+    Membership(usize),
+}
+
 /// 图像 `/Intent`（Table 89）：渲染意图，PDF 1.4 引入。
 ///
 /// 规范只定义四个名称；省略时按 `RelativeColorimetric` 处理。
@@ -77,8 +86,8 @@ pub struct ImageData {
     /// `/OPI`（§14.11.7 Table 368，PDF 1.2）：OPI 代理字典，指向
     /// 印刷工作流中的高分辨率原图。
     pub opi: Option<OpiProxy>,
-    /// `/OC`（Table 89，PDF 1.5）：本图的可选内容组句柄。
-    pub oc: Option<usize>,
+    /// `/OC`（Table 89，PDF 1.5）：本图的可选内容组/成员字典句柄。
+    pub oc: Option<ImageOc>,
     /// `/Metadata`（Table 89，PDF 1.4）：XMP 元数据包的原始 XML 字节，
     /// 写出为 `<< /Type /Metadata /Subtype /XML >>` 流。
     pub metadata: Option<Vec<u8>>,
@@ -114,8 +123,8 @@ pub struct AlternateImage {
     pub image: ImageData,
     /// `/DefaultForPrinting`：是否默认用于打印；同一基图至多一个为 true。
     pub default_for_printing: bool,
-    /// `/OC`（PDF 1.5）：该交替图像的可选内容组句柄。
-    pub oc: Option<usize>,
+    /// `/OC`（PDF 1.5）：该交替图像的可选内容组/成员字典句柄。
+    pub oc: Option<ImageOc>,
 }
 
 impl AlternateImage {
@@ -136,7 +145,13 @@ impl AlternateImage {
 
     /// 设置 `/OC` 的可选内容组句柄。
     pub fn with_oc(mut self, handle: usize) -> Self {
-        self.oc = Some(handle);
+        self.oc = Some(ImageOc::Group(handle));
+        self
+    }
+
+    /// 设置 `/OC` 的可选内容成员字典句柄（OCMD，§8.11.2.2）。
+    pub fn with_oc_membership(mut self, handle: usize) -> Self {
+        self.oc = Some(ImageOc::Membership(handle));
         self
     }
 }
