@@ -344,3 +344,29 @@ fn builder_structure_attributes_roundtrip_through_parser() {
     let features: Vec<PdfFeature> = doc.features.borrow().iter().copied().collect();
     assert!(features.contains(&PdfFeature::StructureUserProperties));
 }
+
+/// 结构元素 `/ID` 是字节串（Table 323）：非 ASCII 字节应写出为十六进制串
+/// 并由读端逐字节还原（§14.7.3，无 ASCII 限制）。
+#[test]
+fn builder_structure_element_id_accepts_arbitrary_bytes() {
+    use pdf_engine::core::builder::{
+        PageSize, PdfBuilder, StructureElement, StructureTree,
+    };
+
+    let id = vec![0x00u8, 0x7F, 0x80, 0xFF, 0x41];
+    let mut builder = PdfBuilder::new();
+    builder.page(PageSize::A4);
+    builder.set_structure_tree(
+        StructureTree::new().with_element(StructureElement::new("P").with_id(id.clone())),
+    );
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build structure with binary /ID");
+    let doc = parse_buf(&buf);
+    let tree = doc
+        .structure_tree()
+        .expect("structure tree")
+        .expect("structure tree present");
+    assert_eq!(tree.elements().len(), 1);
+    assert_eq!(tree.elements()[0].id.as_deref(), Some(id.as_slice()));
+}

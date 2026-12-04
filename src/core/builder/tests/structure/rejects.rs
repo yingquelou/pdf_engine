@@ -1,5 +1,5 @@
 //! 非法输入在构建期以 `WriteError::InvalidObject` 拒绝且零字节输出：元素 `/S`
-//! 名字合法性、`/ID` 非空/ASCII/唯一、类名、`/RoleMap` 与 `/ClassMap` 键值与
+//! 名字合法性、`/ID` 非空/唯一（任意字节合法，写出为十六进制串）、类名、`/RoleMap` 与 `/ClassMap` 键值与
 //! 条目上限、MCR 页序与 MCID 范围/重复声称、深度/元素数/子项数上限镜像读端、
 //! 属性对象 `/O` 所有者校验。
 
@@ -25,12 +25,6 @@ fn structure_ids_are_validated() {
         StructureTree::new().with_element(StructureElement::new("P").with_id(Vec::new())),
     );
     assert_invalid(&mut b, "structure element /ID must not be empty");
-
-    let mut b = one_page(PdfVersion::V1_7);
-    b.set_structure_tree(
-        StructureTree::new().with_element(StructureElement::new("P").with_id(vec![0x80u8])),
-    );
-    assert_invalid(&mut b, "must contain ASCII bytes only");
 
     let mut b = one_page(PdfVersion::V1_7);
     b.set_structure_tree(

@@ -119,11 +119,6 @@ impl<'a> Flattener<'a> {
             if id.is_empty() {
                 return Err(invalid("structure element /ID must not be empty"));
             }
-            if id.iter().any(|byte| *byte > 0x7F) {
-                return Err(invalid(
-                    "structure element /ID must contain ASCII bytes only (0x00-0x7F)",
-                ));
-            }
             if self.ids.contains_key(id) {
                 return Err(invalid(format!(
                     "structure element /ID {id:?} is declared more than once"
