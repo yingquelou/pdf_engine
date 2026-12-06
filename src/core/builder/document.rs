@@ -1,6 +1,6 @@
 use super::{
-    AcroForm, CatalogActions, DocumentInfo, FileIdentifier, LanguageIdentifier, OutputIntent,
-    PdfBuilder, PieceInfo, SeparationGroup, SeparationInfo, XmpPacket,
+    AcroForm, CatalogActions, DocumentInfo, FileIdentifier, LanguageIdentifier, OpenAction,
+    OutputIntent, PdfBuilder, PieceInfo, SeparationGroup, SeparationInfo, XmpPacket,
 };
 use crate::core::types::PdfVersion;
 use crate::core::writer::StreamCompression;
@@ -42,6 +42,16 @@ impl PdfBuilder {
     /// 构建返回 `UnsupportedVersion` 且不写出任何字节。
     pub fn set_catalog_version(&mut self, version: PdfVersion) -> &mut Self {
         self.catalog_version = Some(version);
+        self
+    }
+
+    /// 设置文档目录 `/OpenAction`（7.7.2 Table 28，PDF 1.1）。
+    ///
+    /// 值可以是打开时显示的目标（显式或命名）或执行的动作；目标页号
+    /// 在装配时解析为页面间接引用。目标版本低于 1.1 时构建返回
+    /// `UnsupportedVersion` 且零字节输出。重复设置以后一次为准。
+    pub fn set_open_action(&mut self, action: OpenAction) -> &mut Self {
+        self.navigation.set_open_action(action);
         self
     }
 

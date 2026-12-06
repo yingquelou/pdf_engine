@@ -62,6 +62,10 @@ impl PdfBuilder {
             aa.validate(self.version)?;
             features.push(PdfFeature::CatalogAdditionalActions);
         }
+        // 目录 `/OpenAction`（7.7.2 Table 28，PDF 1.1）。
+        if let Some(open) = self.navigation.open_action() {
+            open.validate(self.version)?;
+        }
         for action in self.used_actions() {
             validate_action(
                 action,

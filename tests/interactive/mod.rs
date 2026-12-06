@@ -61,6 +61,7 @@ mod metadata;
 mod movie;
 mod navigation;
 mod opi;
+mod open_action;
 mod outline_action;
 mod output_intent;
 mod page_box;

@@ -36,6 +36,7 @@
 mod action;
 mod additional_actions;
 mod alternate_text;
+pub(crate) mod open_action;
 mod annotation;
 pub(crate) mod artifact;
 mod cid;
@@ -75,6 +76,7 @@ mod web_capture;
 mod xmp;
 
 pub use additional_actions::{AnnotationActions, CatalogActions, PageActions};
+pub use open_action::OpenAction;
 pub(crate) use action::ActionRefs;
 pub use action::{
     Action, ActionFileSpec, ActionNamedAction, ActionRemoteDestination, GoTo3DViewAction,

@@ -56,7 +56,7 @@ pub use types::{
     AnnotationBorderStyle, AnnotationDestination, AnnotationKind, AppearanceCharacteristics,
     ArtifactAttachment, ArtifactProperties, ArtifactSubtype, ArtifactType, AxialShading,
     AnnotationActions, BlockAlign, BorderArray, BorderColor, BorderEffect, BorderEffectStyle,
-    BorderStyle, CatalogActions,
+    BorderStyle, CatalogActions, OpenAction,
     BorderStyles, BorderThickness, CalGray, CalRGB, CalculatorFunction, CalloutLine,
     CaptionPosition, CidEncoding, CidFont, CidFontSubtype, CidSystemInfo, CidVerticalMetrics,
     CidWidth, CollectionItem, CollectionItemValue, CollectionSubitem, CollectionSubitemValue,

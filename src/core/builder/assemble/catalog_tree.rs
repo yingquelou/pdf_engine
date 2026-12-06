@@ -103,6 +103,22 @@ impl PdfBuilder {
         {
             catalog_dict = catalog_dict.insert("AA", Value::Dict(aa));
         }
+        // 目录 `/OpenAction`（7.7.2 Table 28，PDF 1.1）：显式目标的页号
+        // 在此解析为页面间接引用（与注解 `/A` 的 GoTo 同一口径）。
+        if let Some(open) = self.navigation.open_action() {
+            let page_refs: Vec<(i64, i64)> =
+                pools.page_slots.iter().map(|(num, _)| (*num, 0)).collect();
+            let refs = ActionRefs {
+                annotation_nums: &annot_plan.annotation_nums,
+                ocg_nums: &groups.ocg_nums,
+                sound_nums: &annot_plan.sound_nums,
+                form_nums: &forms.form_nums,
+                embedded_nums: &annot_plan.embedded_nums,
+                rendition_nums: &self.rendition_nums,
+                rendition_cursor: None,
+            };
+            catalog_dict = catalog_dict.insert("OpenAction", open.to_value(&refs, &page_refs)?);
+        }
         if !groups.used_ocgs.is_empty() {
             catalog_dict = catalog_dict.insert(
                 "OCProperties",

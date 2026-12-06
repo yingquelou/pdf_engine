@@ -161,3 +161,48 @@ fn malformed_aa_entries_are_typed_errors() {
     let error = doc.catalog_actions().expect_err("malformed catalog /AA");
     assert!(matches!(error, ActionError::Malformed(_)));
 }
+
+#[test]
+fn catalog_open_action_parses_destination_and_action_forms() {
+    let doc = document_with_pages(2);
+
+    // 显式目标数组：页号经页面树映射为 0 基索引。
+    let mut catalog = Dict::new()
+        .insert("Type", Value::Name("Catalog".into()))
+        .insert("Pages", Value::Ref(PAGES_OBJECT, 0))
+        .insert(
+            "OpenAction",
+            arr(vec![page_ref(1), Value::Name("Fit".into())]),
+        );
+    doc.set_object(Object::new(1, 0, Value::Dict(std::mem::take(&mut catalog))));
+    match doc.open_action().expect("parse /OpenAction").expect("present") {
+        super::OpenAction::Destination(super::OutlineDestination::Explicit(destination)) => {
+            assert_eq!(destination.page(), 1);
+        }
+        other => panic!("unexpected open action: {other:?}"),
+    }
+
+    // 命名目标形态。
+    let mut catalog = Dict::new()
+        .insert("Type", Value::Name("Catalog".into()))
+        .insert("Pages", Value::Ref(PAGES_OBJECT, 0))
+        .insert("OpenAction", Value::Name("intro".into()));
+    doc.set_object(Object::new(1, 0, Value::Dict(std::mem::take(&mut catalog))));
+    match doc.open_action().expect("parse /OpenAction").expect("present") {
+        super::OpenAction::Destination(super::OutlineDestination::Named(name)) => {
+            assert_eq!(name, "intro");
+        }
+        other => panic!("unexpected open action: {other:?}"),
+    }
+
+    // 动作字典形态。
+    let mut catalog = Dict::new()
+        .insert("Type", Value::Name("Catalog".into()))
+        .insert("Pages", Value::Ref(PAGES_OBJECT, 0))
+        .insert("OpenAction", action("on open"));
+    doc.set_object(Object::new(1, 0, Value::Dict(std::mem::take(&mut catalog))));
+    match doc.open_action().expect("parse /OpenAction").expect("present") {
+        super::OpenAction::Action(Action::JavaScript(js)) => assert_eq!(js, "on open"),
+        other => panic!("unexpected open action: {other:?}"),
+    }
+}

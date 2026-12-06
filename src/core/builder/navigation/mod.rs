@@ -101,6 +101,8 @@ pub(crate) struct NavigationState {
     structure_mcids: structure_content::McidRegistry,
     /// Web Capture 页面集与 `/SpiderInfo`（14.10）。
     web_capture: web_capture::WebCaptureState,
+    /// 文档目录 `/OpenAction`（7.7.2 Table 28，PDF 1.1）。
+    open_action: Option<crate::core::builder::types::open_action::OpenAction>,
 }
 
 impl NavigationState {
@@ -124,6 +126,21 @@ impl NavigationState {
     /// 集合配置；供嵌入文件写端交叉校验模式与初始文档。
     pub(super) fn collection(&self) -> Option<&Collection> {
         self.collection.as_ref()
+    }
+
+    /// 设置目录 `/OpenAction`（7.7.2 Table 28）。
+    pub(in crate::core::builder) fn set_open_action(
+        &mut self,
+        action: crate::core::builder::types::open_action::OpenAction,
+    ) {
+        self.open_action = Some(action);
+    }
+
+    /// 目录 `/OpenAction`（7.7.2 Table 28）。
+    pub(super) fn open_action(
+        &self,
+    ) -> Option<&crate::core::builder::types::open_action::OpenAction> {
+        self.open_action.as_ref()
     }
 
     /// 逻辑结构树；供 assemble 阶段在任何对象号分配之前交叉校验页面

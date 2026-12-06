@@ -9,7 +9,7 @@ use std::fmt;
 
 use crate::core::reader::content::text_value;
 use crate::core::reader::navigation::{
-    NavigationError, OutlineDestination, OutlineItem, catalog,
+    NavigationError, OutlineDestination, OutlineItem, catalog, destination,
     destination::parse_outline_destination, page_tree_index, resolve,
 };
 use crate::core::reader::transition::{Transition, parse_transition};
@@ -25,6 +25,18 @@ mod sound;
 mod thread;
 
 pub use additional::{AnnotationActions, CatalogActions, PageActions};
+
+/// 文档目录的 `/OpenAction`（7.7.2 Table 28，PDF 1.1）：文档打开时显示
+/// 的目标或执行的动作。目标是显式数组或名称/文本串（12.3.2），动作
+/// 是动作字典（12.6）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum OpenAction {
+    /// 文档打开时显示的目标（显式或命名）。
+    Destination(OutlineDestination),
+    /// 文档打开时执行的动作。
+    Action(Action),
+}
+
 pub use goto3d::{GoTo3DViewAction, GoTo3DViewSelection};
 pub use gotoe::{
     GoToEAction, GoToETarget, GoToETargetAnnotation, GoToETargetPage, GoToETargetRelation,
@@ -278,6 +290,25 @@ impl Document {
         let (typed, other) =
             additional::parse_additional_actions(self, aa, "catalog /AA", CatalogActions::KEYS)?;
         Ok(Some(CatalogActions::from_entries(typed, other)))
+    }
+
+    /// 文档目录的 `/OpenAction`（7.7.2 Table 28，PDF 1.1）。
+    ///
+    /// 值为目标数组/名称/文本串时解析为 [`OpenAction::Destination`]，
+    /// 为动作字典时解析为 [`OpenAction::Action`]；无 `/OpenAction` 返回
+    /// `None`。目标经页面树映射为 0 基页号，动作复用 [`Document::action`]。
+    pub fn open_action(&self) -> Result<Option<OpenAction>, ActionError> {
+        let catalog = catalog(self)?;
+        let Some(value) = catalog.get("OpenAction") else {
+            return Ok(None);
+        };
+        let resolved = resolve(self, value)?;
+        if matches!(resolved, Value::Array(_) | Value::Name(_) | Value::String(_) | Value::HexString(_)) {
+            let pages = page_tree_index(self)?;
+            let destination = destination::parse_outline_destination(self, &resolved, &pages)?;
+            return Ok(Some(OpenAction::Destination(destination)));
+        }
+        Ok(Some(OpenAction::Action(self.action(&resolved)?)))
     }
 
     /// 解析动作字典；`value` 可为间接引用。
