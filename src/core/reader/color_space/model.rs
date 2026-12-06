@@ -2,6 +2,7 @@
 //! [`ColorSpaceModel`] 判别枚举与页面默认颜色空间种类。
 
 use crate::core::functions::Function;
+use crate::core::types::Value;
 
 /// CalGray（§8.6.5.2）。
 #[derive(Debug, Clone, PartialEq)]
@@ -62,12 +63,63 @@ pub struct SeparationSpace {
     pub tint: Option<Function>,
 }
 
+/// DeviceN 属性字典的 `Subtype`（§8.6.6.4 Table 71）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceNAttributeSubtype {
+    /// 缺省值 `DeviceN`。
+    DeviceN,
+    /// PDF 1.6 `NChannel`：部分条目变为必填。
+    NChannel,
+}
+
+impl DeviceNAttributeSubtype {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::DeviceN => "DeviceN",
+            Self::NChannel => "NChannel",
+        }
+    }
+}
+
+/// DeviceN process 字典（Table 72）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceNProcess {
+    /// 处理颜色空间（名称或数组，原样保留）。
+    pub color_space: Value,
+    /// 分量名数组（须与 DeviceN names 数组对应）。
+    pub components: Vec<String>,
+}
+
+/// DeviceN mixing hints 字典（Table 73）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DeviceNMixingHints {
+    /// 色料名 → solidity（0–1）。
+    pub solidities: Vec<(String, f64)>,
+    /// `Solidities` 存在时必填的印刷顺序。
+    pub printing_order: Vec<String>,
+}
+
+/// DeviceN 属性字典（§8.6.6.4 Table 71）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DeviceNAttributes {
+    /// `/Subtype`，缺省 `DeviceN`。
+    pub subtype: Option<DeviceNAttributeSubtype>,
+    /// `/Colorants`：色料名 → Separation 颜色空间数组（原样保留）。
+    pub colorants: Vec<(String, Value)>,
+    /// `/Process`：处理字典。
+    pub process: Option<DeviceNProcess>,
+    /// `/MixingHints`：混合提示字典。
+    pub mixing_hints: Option<DeviceNMixingHints>,
+}
+
 /// DeviceN（§8.6.6.3）：多色名空间。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceNSpace {
     pub colorants: Vec<String>,
     pub alternate: Box<ColorSpaceModel>,
     pub tint: Option<Function>,
+    /// §8.6.6.4 Table 71 属性字典（颜色空间数组第 5 项）。
+    pub attributes: Option<DeviceNAttributes>,
 }
 
 /// 类型化颜色空间模型。

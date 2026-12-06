@@ -96,12 +96,80 @@ pub(crate) fn color_space_value(
                     .map(|colorant| Value::Name(colorant.clone()))
                     .collect(),
             );
-            Value::Array(Array(vec![
+            let mut array = Array(vec![
                 Value::Name("DeviceN".into()),
                 Value::Array(names),
                 color_space_value(&devicen.alternate, doc, num)?,
                 write_function(doc, &devicen.tint_transform, num)?,
-            ]))
+            ]);
+            if let Some(attributes) = &devicen.attributes {
+                array.0.push(device_n_attributes_value(attributes));
+            }
+            Value::Array(array)
         }
     })
+}
+
+/// DeviceN 属性字典（§8.6.6.4 Table 71–73）写出。
+fn device_n_attributes_value(
+    attributes: &crate::core::builder::DeviceNAttributes,
+) -> Value {
+    use crate::core::builder::DeviceNAttributeSubtype;
+
+    let mut dict = Dict::new();
+    if let Some(subtype) = attributes.subtype {
+        let name = match subtype {
+            DeviceNAttributeSubtype::DeviceN => "DeviceN",
+            DeviceNAttributeSubtype::NChannel => "NChannel",
+        };
+        dict = dict.insert("Subtype", Value::Name(name.into()));
+    }
+    if !attributes.colorants.is_empty() {
+        let mut colorants = Dict::new();
+        for (name, space) in &attributes.colorants {
+            colorants = colorants.insert(name.clone(), space.clone());
+        }
+        dict = dict.insert("Colorants", Value::Dict(colorants));
+    }
+    if let Some(process) = &attributes.process {
+        let components = Array(
+            process
+                .components
+                .iter()
+                .cloned()
+                .map(|name| Value::Name(name.into()))
+                .collect(),
+        );
+        dict = dict.insert(
+            "Process",
+            Value::Dict(
+                Dict::new()
+                    .insert("ColorSpace", process.color_space.clone())
+                    .insert("Components", Value::Array(components)),
+            ),
+        );
+    }
+    if let Some(hints) = &attributes.mixing_hints {
+        let mut hints_dict = Dict::new();
+        if !hints.solidities.is_empty() {
+            let mut solidities = Dict::new();
+            for (name, value) in &hints.solidities {
+                solidities = solidities.insert(name.clone(), Value::Float(*value));
+            }
+            hints_dict = hints_dict.insert("Solidities", Value::Dict(solidities));
+        }
+        if !hints.printing_order.is_empty() {
+            let order = Array(
+                hints
+                    .printing_order
+                    .iter()
+                    .cloned()
+                    .map(|name| Value::Name(name.into()))
+                    .collect(),
+            );
+            hints_dict = hints_dict.insert("PrintingOrder", Value::Array(order));
+        }
+        dict = dict.insert("MixingHints", Value::Dict(hints_dict));
+    }
+    Value::Dict(dict)
 }

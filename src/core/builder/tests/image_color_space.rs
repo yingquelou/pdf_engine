@@ -571,3 +571,67 @@ fn invalid_separation_and_device_n_color_spaces_fail_the_build() {
         "DeviceN alternate color space must be a device or CIE-based color space",
     );
 }
+
+#[test]
+fn devicen_attributes_are_written() {
+    use crate::core::builder::{
+        DeviceNAttributeSubtype, DeviceNAttributes, DeviceNMixingHints, DeviceNProcess,
+    };
+
+    let attributes = DeviceNAttributes::new()
+        .with_subtype(DeviceNAttributeSubtype::NChannel)
+        .with_colorant(
+            "Spot",
+            Value::Array(crate::core::types::Array(vec![
+                Value::Name("Separation".into()),
+                Value::Name("Spot".into()),
+                Value::Name("DeviceGray".into()),
+            ])),
+        )
+        .with_process(DeviceNProcess::new(
+            Value::Name("DeviceRGB".into()),
+            vec!["Red".to_string(), "Green".to_string()],
+        ))
+        .with_mixing_hints(DeviceNMixingHints::new(
+            vec![("Spot".to_string(), 0.8), ("Default".to_string(), 0.25)],
+            vec!["Spot".to_string(), "Red".to_string()],
+        ));
+    let img = ImageData {
+        intent: None,
+        alternates: Vec::new(),
+        oc: None,
+        metadata: None,
+        matte: None,
+        width: 1,
+        height: 1,
+        color_space: ColorSpace::DeviceN(
+            DeviceN::new(
+                vec!["Spot".to_string()],
+                ColorSpace::DeviceGray,
+                Function::Exponential(
+                    crate::core::builder::ExponentialFunction::new(vec![0.0, 1.0], 1.0)
+                        .with_c0(vec![0.0])
+                        .with_c1(vec![1.0])
+                        .with_range(vec![0.0, 1.0]),
+                ),
+            )
+            .with_attributes(attributes),
+        ),
+        bits: 8,
+        data: vec![0x10],
+        decode: None,
+        interpolate: false,
+        smask: None,
+        image_mask: false,
+        mask: None,
+        opi: None,
+    };
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    b.image(p, 0.0, 0.0, 10.0, 10.0, &img);
+    let s = render(&mut b);
+    assert!(s.contains("/Subtype /NChannel"), "{s}");
+    assert!(s.contains("/Colorants << /Spot [/Separation /Spot /DeviceGray] >>"), "{s}");
+    assert!(s.contains("/Process << /ColorSpace /DeviceRGB /Components [/Red /Green] >>"), "{s}");
+    assert!(s.contains("/MixingHints << /PrintingOrder [/Spot /Red] /Solidities << /Default 0.25 /Spot 0.8 >> >>"), "{s}");
+}

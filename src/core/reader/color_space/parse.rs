@@ -6,8 +6,9 @@ use crate::core::types::{Document, Value};
 
 use super::error::{ColorSpaceError, Result, malformed, unsupported};
 use super::model::{
-    CalGraySpace, CalRGBSpace, ColorSpaceModel, DeviceNSpace, IccBasedSpace, IndexedSpace,
-    LabSpace, SeparationSpace,
+    CalGraySpace, CalRGBSpace, ColorSpaceModel, DeviceNAttributeSubtype, DeviceNAttributes,
+    DeviceNMixingHints, DeviceNProcess, DeviceNSpace, IccBasedSpace, IndexedSpace, LabSpace,
+    SeparationSpace,
 };
 
 /// 颜色空间嵌套解析最大深度（Indexed 基空间、Separation 备用空间等），防环。
@@ -259,11 +260,149 @@ impl Document {
         }
         let alternate = Box::new(self.restricted_alternate(&items[2], depth)?);
         let tint = self.parse_tint_function(&items[3])?;
+        let attributes = items
+            .get(4)
+            .map(|value| self.parse_device_n_attributes(value))
+            .transpose()?;
         Ok(ColorSpaceModel::DeviceN(DeviceNSpace {
             colorants,
             alternate,
             tint,
+            attributes,
         }))
+    }
+
+    /// DeviceN 属性字典（§8.6.6.4 Table 71–73）。
+    fn parse_device_n_attributes(&self, value: &Value) -> Result<DeviceNAttributes> {
+        let value = self.resolve_one(value)?;
+        let dict = value
+            .as_dict()
+            .ok_or_else(|| malformed("DeviceN attributes must be a dictionary"))?;
+        let subtype = match dict.get("Subtype") {
+            None | Some(Value::Null) => None,
+            Some(Value::Name(name)) => match name.as_str() {
+                "DeviceN" => Some(DeviceNAttributeSubtype::DeviceN),
+                "NChannel" => Some(DeviceNAttributeSubtype::NChannel),
+                other => return Err(malformed(format!("unknown DeviceN /Subtype {other}"))),
+            },
+            Some(_) => return Err(malformed("DeviceN /Subtype must be a name")),
+        };
+
+        // /Colorants：键为色料名，值为 Separation 颜色空间数组（原样保留）。
+        let mut colorants = Vec::new();
+        if let Some(entry) = dict.get("Colorants") {
+            let entry = self.resolve_one(entry)?;
+            let colors = entry
+                .as_dict()
+                .ok_or_else(|| malformed("DeviceN /Colorants must be a dictionary"))?;
+            for (key, value) in &colors.0 {
+                let value = self.resolve_one(value)?;
+                if !matches!(value, Value::Array(_)) {
+                    return Err(malformed(format!(
+                        "DeviceN /Colorants /{key} must be a Separation colour space array"
+                    )));
+                }
+                colorants.push((key.clone(), value));
+            }
+        }
+
+        // /Process（Table 72）。
+        let process = match dict.get("Process") {
+            None | Some(Value::Null) => None,
+            Some(entry) => {
+                let entry = self.resolve_one(entry)?;
+                let process = entry
+                    .as_dict()
+                    .ok_or_else(|| malformed("DeviceN /Process must be a dictionary"))?;
+                let color_space = process
+                    .get("ColorSpace")
+                    .ok_or_else(|| malformed("DeviceN /Process requires /ColorSpace"))?;
+                let color_space = self.resolve_one(color_space)?;
+                let components_value = process
+                    .get("Components")
+                    .ok_or_else(|| malformed("DeviceN /Process requires /Components"))?;
+                let components_value = self.resolve_one(components_value)?;
+                let components_array = components_value
+                    .as_array()
+                    .ok_or_else(|| malformed("DeviceN /Process /Components must be an array"))?;
+                let mut components = Vec::with_capacity(components_array.0.len());
+                for item in &components_array.0 {
+                    let item = self.resolve_one(item)?;
+                    let name = item
+                        .as_name()
+                        .ok_or_else(|| malformed("DeviceN /Process component must be a name"))?;
+                    components.push(name.to_string());
+                }
+                Some(DeviceNProcess {
+                    color_space,
+                    components,
+                })
+            }
+        };
+
+        // /MixingHints（Table 73）：Solidities 0–1 且 PrintingOrder 必填。
+        let mixing_hints = match dict.get("MixingHints") {
+            None | Some(Value::Null) => None,
+            Some(entry) => {
+                let entry = self.resolve_one(entry)?;
+                let hints = entry
+                    .as_dict()
+                    .ok_or_else(|| malformed("DeviceN /MixingHints must be a dictionary"))?;
+                let mut solidities = Vec::new();
+                if let Some(s) = hints.get("Solidities") {
+                    let s = self.resolve_one(s)?;
+                    let s = s
+                        .as_dict()
+                        .ok_or_else(|| malformed("DeviceN /MixingHints /Solidities must be a dictionary"))?;
+                    for (key, value) in &s.0 {
+                        let value = self.resolve_one(value)?;
+                        let number = match &value {
+                            Value::Integer(n) => *n as f64,
+                            Value::Float(n) => *n,
+                            _ => {
+                                return Err(malformed("DeviceN solidity must be a number"));
+                            }
+                        };
+                        if !(0.0..=1.0).contains(&number) {
+                            return Err(malformed(format!(
+                                "DeviceN solidity /{key} out of range 0..1"
+                            )));
+                        }
+                        solidities.push((key.clone(), number));
+                    }
+                }
+                let mut printing_order = Vec::new();
+                if let Some(o) = hints.get("PrintingOrder") {
+                    let o = self.resolve_one(o)?;
+                    let o = o
+                        .as_array()
+                        .ok_or_else(|| malformed("DeviceN /MixingHints /PrintingOrder must be an array"))?;
+                    for item in &o.0 {
+                        let item = self.resolve_one(item)?;
+                        let name = item
+                            .as_name()
+                            .ok_or_else(|| malformed("DeviceN printing order entry must be a name"))?;
+                        printing_order.push(name.to_string());
+                    }
+                }
+                if !solidities.is_empty() && printing_order.is_empty() {
+                    return Err(malformed(
+                        "DeviceN /MixingHints /Solidities requires /PrintingOrder",
+                    ));
+                }
+                Some(DeviceNMixingHints {
+                    solidities,
+                    printing_order,
+                })
+            }
+        };
+
+        Ok(DeviceNAttributes {
+            subtype,
+            colorants,
+            process,
+            mixing_hints,
+        })
     }
 
     /// Separation / DeviceN 的备用空间：不允许再嵌套 tint/索引/图案类空间。

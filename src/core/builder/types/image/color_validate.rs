@@ -156,7 +156,11 @@ impl ColorSpace {
                     &devicen.tint_transform,
                     devicen.colorants.len(),
                     devicen.alternate.channels(),
-                )
+                )?;
+                if let Some(attributes) = &devicen.attributes {
+                    attributes.validate()?;
+                }
+                Ok(())
             }
         }
     }

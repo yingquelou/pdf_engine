@@ -118,7 +118,8 @@ pub use halftone::{
     Type2Halftone, Type6Halftone,
 };
 pub use image::{
-    AlternateImage, CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceN, ICCBased, ImageData,
+    AlternateImage, CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceNAttributeSubtype,
+    DeviceNAttributes, DeviceNMixingHints, DeviceNProcess, DeviceN, ICCBased, ImageData,
     ImageIntent, ImageMask, ImageOc, Indexed, Lab, Separation,
 };
 pub use movie::{Movie, MovieActivation, MoviePlayback};

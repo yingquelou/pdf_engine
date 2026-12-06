@@ -2,6 +2,7 @@
 //! Indexed、Separation 与 DeviceN 以类型化字典建模并提供构造器。
 
 use crate::core::builder::types::Function;
+use crate::core::types::Value;
 
 /// 页面资源中的默认颜色空间种类（ISO 32000-1 §8.6.3，资源字典
 /// `/DefaultGray` `/DefaultRGB` `/DefaultCMYK`）。
@@ -209,6 +210,134 @@ impl Separation {
     }
 }
 
+/// DeviceN 属性字典的 `/Subtype`（§8.6.6.4 Table 71）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceNAttributeSubtype {
+    /// 缺省 `DeviceN`。
+    DeviceN,
+    /// PDF 1.6 `NChannel`。
+    NChannel,
+}
+
+impl DeviceNAttributeSubtype {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::DeviceN => "DeviceN",
+            Self::NChannel => "NChannel",
+        }
+    }
+}
+
+/// DeviceN process 字典（Table 72）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceNProcess {
+    /// 处理颜色空间（名称或数组，原样写出）。
+    pub color_space: Value,
+    /// 分量名数组。
+    pub components: Vec<String>,
+}
+
+impl DeviceNProcess {
+    pub fn new(color_space: Value, components: impl Into<Vec<String>>) -> Self {
+        Self {
+            color_space,
+            components: components.into(),
+        }
+    }
+}
+
+/// DeviceN mixing hints 字典（Table 73）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DeviceNMixingHints {
+    /// 色料名 → solidity（0–1）；`Default` 为特殊键。
+    pub solidities: Vec<(String, f64)>,
+    /// 印刷顺序；`Solidities` 非空时必填。
+    pub printing_order: Vec<String>,
+}
+
+impl DeviceNMixingHints {
+    pub fn new(
+        solidities: impl Into<Vec<(String, f64)>>,
+        printing_order: impl Into<Vec<String>>,
+    ) -> Self {
+        Self {
+            solidities: solidities.into(),
+            printing_order: printing_order.into(),
+        }
+    }
+}
+
+/// DeviceN 属性字典（§8.6.6.4 Table 71）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DeviceNAttributes {
+    /// `/Subtype`，`None` 表示不写出（按规范缺省 `DeviceN`）。
+    pub subtype: Option<DeviceNAttributeSubtype>,
+    /// `/Colorants`：色料名 → Separation 颜色空间数组（原样写出）。
+    pub colorants: Vec<(String, Value)>,
+    /// `/Process` 字典。
+    pub process: Option<DeviceNProcess>,
+    /// `/MixingHints` 字典。
+    pub mixing_hints: Option<DeviceNMixingHints>,
+}
+
+impl DeviceNAttributes {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_subtype(mut self, subtype: DeviceNAttributeSubtype) -> Self {
+        self.subtype = Some(subtype);
+        self
+    }
+
+    pub fn with_colorant(mut self, name: impl Into<String>, space: Value) -> Self {
+        self.colorants.push((name.into(), space));
+        self
+    }
+
+    pub fn with_process(mut self, process: DeviceNProcess) -> Self {
+        self.process = Some(process);
+        self
+    }
+
+    pub fn with_mixing_hints(mut self, hints: DeviceNMixingHints) -> Self {
+        self.mixing_hints = Some(hints);
+        self
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        for (name, _) in &self.colorants {
+            if name.is_empty() {
+                return Err("DeviceN attributes /Colorants key must not be empty".into());
+            }
+        }
+        if let Some(process) = &self.process {
+            if process.components.is_empty() {
+                return Err("DeviceN /Process /Components must not be empty".into());
+            }
+            if process.components.iter().any(|name| name.is_empty()) {
+                return Err("DeviceN /Process component name must not be empty".into());
+            }
+        }
+        if let Some(hints) = &self.mixing_hints {
+            for (name, solidity) in &hints.solidities {
+                if name.is_empty() {
+                    return Err("DeviceN solidity key must not be empty".into());
+                }
+                if !solidity.is_finite() || !(0.0..=1.0).contains(solidity) {
+                    return Err(format!(
+                        "DeviceN solidity /{name} must be finite and in 0..1"
+                    ));
+                }
+            }
+            if !hints.solidities.is_empty() && hints.printing_order.is_empty() {
+                return Err("DeviceN /MixingHints /Solidities requires /PrintingOrder".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// DeviceN 颜色空间（§8.6.6.5）。
 ///
 /// 分量数由 `colorants` 长度决定；除 `None` 外分量名不得重复，且不得
@@ -222,6 +351,8 @@ pub struct DeviceN {
     pub alternate: Box<ColorSpace>,
     /// tint 变换函数。
     pub tint_transform: Function,
+    /// §8.6.6.4 Table 71 属性字典。
+    pub attributes: Option<DeviceNAttributes>,
 }
 
 impl DeviceN {
@@ -234,6 +365,13 @@ impl DeviceN {
             colorants: colorants.into(),
             alternate: Box::new(alternate),
             tint_transform,
+            attributes: None,
         }
+    }
+
+    /// 设置属性字典（§8.6.6.4）。
+    pub fn with_attributes(mut self, attributes: DeviceNAttributes) -> Self {
+        self.attributes = Some(attributes);
+        self
     }
 }

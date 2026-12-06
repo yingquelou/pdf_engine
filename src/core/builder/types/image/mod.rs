@@ -18,6 +18,7 @@ mod image_validate;
 mod options;
 
 pub use color_space::{
-    CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceN, ICCBased, Indexed, Lab, Separation,
+    CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceNAttributeSubtype, DeviceNAttributes,
+    DeviceNMixingHints, DeviceNProcess, DeviceN, ICCBased, Indexed, Lab, Separation,
 };
 pub use image_data::{AlternateImage, ImageData, ImageIntent, ImageMask, ImageOc};

@@ -510,3 +510,130 @@ fn page_color_space_and_defaults_resolve_through_resources() {
     );
     assert!(doc.page_color_space(9, "CS1").is_err());
 }
+
+#[test]
+fn devicen_attributes_are_parsed() {
+    // Type 4 恒等 tint：3 输入（Spot/Red/Green）→ 3 输出（DeviceRGB）。
+    let tint = Value::Stream(
+        Dict::new()
+            .insert("FunctionType", Value::Integer(4))
+            .insert("Domain", reals(&[0.0, 1.0, 0.0, 1.0, 0.0, 1.0]))
+            .insert("Range", reals(&[0.0, 1.0, 0.0, 1.0, 0.0, 1.0])),
+        StreamData::Owned(b"exch add 2 div".to_vec()),
+    );
+    let attributes = Value::Dict(
+        Dict::new()
+            .insert("Subtype", cs_name("NChannel"))
+            .insert(
+                "Colorants",
+                Value::Dict(Dict::new().insert(
+                    "Spot",
+                    cs_array(vec![
+                        cs_name("Separation"),
+                        cs_name("Spot"),
+                        cs_name("DeviceGray"),
+                        tint.clone(),
+                    ]),
+                )),
+            )
+            .insert(
+                "Process",
+                Value::Dict(
+                    Dict::new()
+                        .insert("ColorSpace", cs_name("DeviceRGB"))
+                        .insert(
+                            "Components",
+                            Value::Array(Array(vec![cs_name("Red"), cs_name("Green")])),
+                        ),
+                ),
+            )
+            .insert(
+                "MixingHints",
+                Value::Dict(
+                    Dict::new()
+                        .insert(
+                            "Solidities",
+                            Value::Dict(
+                                Dict::new()
+                                    .insert("Spot", Value::Float(0.8))
+                                    .insert("Default", Value::Float(0.25)),
+                            ),
+                        )
+                        .insert(
+                            "PrintingOrder",
+                            Value::Array(Array(vec![cs_name("Spot"), cs_name("Red")])),
+                        ),
+                ),
+            ),
+    );
+    let doc = Document::new();
+    let model = space(
+        &doc,
+        &cs_array(vec![
+            cs_name("DeviceN"),
+            Value::Array(Array(vec![cs_name("Spot"), cs_name("Red"), cs_name("Green")])),
+            cs_name("DeviceGray"),
+            tint,
+            attributes,
+        ]),
+    );
+    let ColorSpaceModel::DeviceN(device_n) = model else {
+        panic!("expected DeviceN");
+    };
+    let attrs = device_n.attributes.expect("attributes");
+    assert_eq!(
+        attrs.subtype,
+        Some(crate::core::reader::color_space::DeviceNAttributeSubtype::NChannel)
+    );
+    assert_eq!(attrs.colorants.len(), 1);
+    assert_eq!(attrs.colorants[0].0, "Spot");
+    let process = attrs.process.expect("process");
+    assert_eq!(process.components, vec!["Red", "Green"]);
+    let hints = attrs.mixing_hints.expect("mixing hints");
+    assert_eq!(
+        hints.solidities,
+        vec![("Default".to_string(), 0.25), ("Spot".to_string(), 0.8)]
+    );
+    assert_eq!(hints.printing_order, vec!["Spot", "Red"]);
+}
+
+#[test]
+fn devicen_attributes_reject_malformed_entries() {
+    let tint = Value::Dict(
+        Dict::new()
+            .insert("FunctionType", Value::Integer(2))
+            .insert("Domain", reals(&[0.0, 1.0]))
+            .insert("C0", reals(&[0.0]))
+            .insert("C1", reals(&[1.0]))
+            .insert("N", Value::Float(1.0)),
+    );
+    let doc = Document::new();
+    // 未知 Subtype。
+    let bad = cs_array(vec![
+        cs_name("DeviceN"),
+        Value::Array(Array(vec![cs_name("Spot")])),
+        cs_name("DeviceGray"),
+        tint.clone(),
+        Value::Dict(Dict::new().insert("Subtype", cs_name("Bogus"))),
+    ]);
+    assert!(doc.color_space(&bad).is_err());
+    // solidity 越界。
+    let bad = cs_array(vec![
+        cs_name("DeviceN"),
+        Value::Array(Array(vec![cs_name("Spot")])),
+        cs_name("DeviceGray"),
+        tint,
+        Value::Dict(Dict::new().insert(
+            "MixingHints",
+            Value::Dict(
+                Dict::new()
+                    .insert(
+                        "Solidities",
+                        Value::Dict(Dict::new().insert("Spot", Value::Float(1.5))),
+                    )
+                    .insert("PrintingOrder", Value::Array(Array(vec![cs_name("Spot")]))),
+            ),
+        )),
+    ]);
+    assert!(doc.color_space(&bad).is_err());
+}

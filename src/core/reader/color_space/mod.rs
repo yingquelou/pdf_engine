@@ -18,7 +18,8 @@ mod sample;
 
 pub use error::ColorSpaceError;
 pub use model::{
-    CalGraySpace, CalRGBSpace, ColorSpaceModel, DefaultColorSpace, DeviceNSpace, IccBasedSpace,
+    CalGraySpace, CalRGBSpace, ColorSpaceModel, DefaultColorSpace, DeviceNAttributeSubtype,
+    DeviceNAttributes, DeviceNMixingHints, DeviceNProcess, DeviceNSpace, IccBasedSpace,
     IndexedSpace, LabSpace, SeparationSpace,
 };
 
