@@ -6,8 +6,10 @@
 //! application), §9.3 (text state), §9.4 (text object matrices) and §8.6
 //! (current colour/pattern values).
 //!
-//! Model and data only: paths, clipping geometry, marked-content structure and
-//! show-text results are not tracked here. The saved state pushed by `q`
+//! Model and data only: marked-content structure and show-text results are
+//! not tracked here. Paths and clipping geometry (§8.5) are accumulated in
+//! [`ContentGraphicsState`] via [`path::CurrentPath`] and [`path::ClipPath`].
+//! The saved state pushed by `q`
 //! covers every tracked component (including the text matrices), matching the
 //! §8.4.5 statement that `q` saves the entire device-independent graphics
 //! state. `BT` resets the text matrix and text line matrix to identity but
@@ -17,6 +19,7 @@ mod color;
 mod document;
 mod error;
 mod model;
+pub mod path;
 mod runner;
 
 pub use color::ColorValue;

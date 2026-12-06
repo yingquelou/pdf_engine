@@ -329,3 +329,55 @@ fn out_of_range_device_color_components_return_typed_errors() {
     let err = trace_ops(b"1 2 3 rg").unwrap_err();
     assert!(matches!(err, ContentStateError::InvalidValue { operator, .. } if operator == "rg"));
 }
+
+#[test]
+fn current_path_accumulates_segments_and_ctm_transforms() {
+    let trace = trace_ops(b"10 20 m 30 40 l 1 2 3 4 5 6 c 7 8 9 10 v 11 12 13 14 y h").expect("trace");
+    let state = trace.last().expect("last state");
+    use crate::core::reader::content::state::path::PathSegment;
+    let subpaths = &state.current_path.subpaths;
+    assert_eq!(subpaths.len(), 1);
+    let segments = &subpaths[0].segments;
+    assert_eq!(segments.len(), 6);
+    assert!(matches!(segments[0], PathSegment::MoveTo(p) if p.x == 10.0 && p.y == 20.0));
+    assert!(matches!(segments[1], PathSegment::LineTo(p) if p.x == 30.0 && p.y == 40.0));
+    assert!(matches!(segments[2], PathSegment::CurveTo { .. }));
+    assert!(matches!(segments[3], PathSegment::CurveToInitial { .. }));
+    assert!(matches!(segments[4], PathSegment::CurveToFinal { .. }));
+    assert!(matches!(segments[5], PathSegment::Close));
+
+    // CTM 变换：cm 1 0 0 1 100 200 后再 m，点应平移。
+    let trace = trace_ops(b"1 0 0 1 100 200 cm 5 6 m").expect("trace");
+    let state = trace.last().expect("last state");
+    let start = state.current_path.subpaths[0].start().expect("start");
+    assert_eq!((start.x, start.y), (105.0, 206.0));
+}
+
+#[test]
+fn rectangle_and_painting_clear_current_path() {
+    let trace = trace_ops(b"2 3 40 50 re").expect("trace");
+    let state = trace.last().expect("last state");
+    use crate::core::reader::content::state::path::PathSegment;
+    assert_eq!(state.current_path.subpaths.len(), 1);
+    assert!(matches!(
+        state.current_path.subpaths[0].segments[0],
+        PathSegment::Rectangle { x: 2.0, y: 3.0, width: 40.0, height: 50.0 }
+    ));
+
+    let trace = trace_ops(b"2 3 40 50 re S").expect("trace");
+    assert!(trace.last().expect("last state").current_path.is_empty());
+    let trace = trace_ops(b"2 3 40 50 re n").expect("trace");
+    assert!(trace.last().expect("last state").current_path.is_empty());
+}
+
+#[test]
+fn clip_paths_accumulate_with_paint_rule() {
+    let trace = trace_ops(b"0 0 10 10 re W 1 1 5 5 re W* S").expect("trace");
+    let state = trace.last().expect("last state");
+    assert_eq!(state.clip_paths.len(), 2);
+    assert!(!state.clip_paths[0].even_odd);
+    assert!(state.clip_paths[1].even_odd);
+    // 绘制后当前路径清空，但已声明的裁剪路径保留。
+    assert!(state.current_path.is_empty());
+    assert_eq!(state.clip_paths[0].path.subpaths.len(), 1);
+}

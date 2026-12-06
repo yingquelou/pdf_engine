@@ -7,6 +7,7 @@ use super::MAX_SAVE_DEPTH;
 use super::color::{ColorValue, push_device_components, set_device_color};
 use super::error::{ContentStateError, invalid, require_enum, require_finite};
 use super::model::{ContentGraphicsState, ExtGStateResolver, IDENTITY_MATRIX, concat_matrices};
+use super::path::{ClipPath, PathSegment, transform_point};
 
 use crate::core::reader::graphics_state::{BlendMode, ExtGState};
 
@@ -269,18 +270,67 @@ impl ContentStateRunner {
                 push_device_components(&mut self.state.fill_color, "k", &[*m, *y, *k])?;
             }
 
-            // Operators that do not alter the device-independent state in
-            // this model: path construction/painting, clipping, inline
-            // images, XObjects, shading, Type 3 glyph definitions, marked
-            // content, compatibility sections and unmodeled operators.
-            Op::MoveTo(..)
-            | Op::LineTo(..)
-            | Op::CurveTo(..)
-            | Op::CurveToReplicateInitial(..)
-            | Op::CurveToReplicateFinal(..)
-            | Op::CloseSubpath
-            | Op::Rectangle(..)
-            | Op::Stroke
+            // §8.5.2 路径构造：点按当前 CTM 变换到用户空间后累积。
+            Op::MoveTo(x, y) => {
+                require_finite("m", &[*x, *y])?;
+                let point = transform_point(&self.state.ctm, *x, *y);
+                self.state.current_path.move_to(point);
+            }
+            Op::LineTo(x, y) => {
+                require_finite("l", &[*x, *y])?;
+                let point = transform_point(&self.state.ctm, *x, *y);
+                self.state.current_path.append(PathSegment::LineTo(point));
+            }
+            Op::CurveTo(x1, y1, x2, y2, x3, y3) => {
+                require_finite("c", &[*x1, *y1, *x2, *y2, *x3, *y3])?;
+                self.state.current_path.append(PathSegment::CurveTo {
+                    control1: transform_point(&self.state.ctm, *x1, *y1),
+                    control2: transform_point(&self.state.ctm, *x2, *y2),
+                    end: transform_point(&self.state.ctm, *x3, *y3),
+                });
+            }
+            Op::CurveToReplicateInitial(x2, y2, x3, y3) => {
+                require_finite("v", &[*x2, *y2, *x3, *y3])?;
+                self.state.current_path.append(PathSegment::CurveToInitial {
+                    control2: transform_point(&self.state.ctm, *x2, *y2),
+                    end: transform_point(&self.state.ctm, *x3, *y3),
+                });
+            }
+            Op::CurveToReplicateFinal(x1, y1, x3, y3) => {
+                require_finite("y", &[*x1, *y1, *x3, *y3])?;
+                self.state.current_path.append(PathSegment::CurveToFinal {
+                    control1: transform_point(&self.state.ctm, *x1, *y1),
+                    end: transform_point(&self.state.ctm, *x3, *y3),
+                });
+            }
+            Op::CloseSubpath => {
+                self.state.current_path.append(PathSegment::Close);
+            }
+            Op::Rectangle(x, y, w, h) => {
+                require_finite("re", &[*x, *y, *w, *h])?;
+                let origin = transform_point(&self.state.ctm, *x, *y);
+                self.state.current_path.append(PathSegment::Rectangle {
+                    x: origin.x,
+                    y: origin.y,
+                    width: *w,
+                    height: *h,
+                });
+            }
+            // §8.5.4 裁剪路径：W/W* 把当前路径并入裁剪域（交集语义由上层解释）。
+            Op::Clip => {
+                self.state.clip_paths.push(ClipPath {
+                    path: self.state.current_path.clone(),
+                    even_odd: false,
+                });
+            }
+            Op::ClipEvenOdd => {
+                self.state.clip_paths.push(ClipPath {
+                    path: self.state.current_path.clone(),
+                    even_odd: true,
+                });
+            }
+            // §8.5.3 绘制操作符：绘制后当前路径被清空（裁剪路径保留）。
+            Op::Stroke
             | Op::CloseAndStroke
             | Op::Fill
             | Op::FillObsolete
@@ -289,10 +339,12 @@ impl ContentStateRunner {
             | Op::FillAndStrokeEvenOdd
             | Op::CloseFillAndStroke
             | Op::CloseFillAndStrokeEvenOdd
-            | Op::EndPath
-            | Op::Clip
-            | Op::ClipEvenOdd
-            | Op::PaintShading(_)
+            | Op::EndPath => self.state.current_path.clear(),
+            // Operators that do not alter the device-independent state in
+            // this model: inline images, XObjects, shading, Type 3 glyph
+            // definitions, marked content, compatibility sections and
+            // unmodeled operators.
+            Op::PaintShading(_)
             | Op::InlineImage(_)
             | Op::PaintXObject(_)
             | Op::SetGlyphWidth(..)

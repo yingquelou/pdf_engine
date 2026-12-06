@@ -5,6 +5,7 @@ use crate::core::reader::graphics_state::ExtGState;
 
 use super::color::ColorValue;
 use super::error::ContentStateError;
+use super::path::{ClipPath, CurrentPath};
 
 /// Identity affine matrix in `[a b c d e f]` row-vector form.
 pub const IDENTITY_MATRIX: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -90,6 +91,11 @@ pub struct ContentGraphicsState {
     pub stroke_color: ColorValue,
     /// Current fill colour value.
     pub fill_color: ColorValue,
+    /// 当前路径（§8.5.2）：`m`/`l`/`c`/`v`/`y`/`h`/`re` 累积，
+    /// 绘制操作符或 `n` 之后清空。
+    pub current_path: CurrentPath,
+    /// 裁剪路径（§8.5.4）：按 `W`/`W*` 声明顺序累积，交集语义由上层解释。
+    pub clip_paths: Vec<ClipPath>,
 }
 
 impl Default for ContentGraphicsState {
@@ -125,6 +131,8 @@ impl Default for ContentGraphicsState {
             text_line_matrix: IDENTITY_MATRIX,
             stroke_color: ColorValue::default(),
             fill_color: ColorValue::default(),
+            current_path: CurrentPath::default(),
+            clip_paths: Vec::new(),
         }
     }
 }
