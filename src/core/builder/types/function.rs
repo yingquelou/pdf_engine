@@ -123,6 +123,8 @@ pub struct SampledFunction {
     pub encode: Option<Vec<f64>>,
     /// 可选 `/Decode`，`2n` 个值。
     pub decode: Option<Vec<f64>>,
+    /// 插值阶数（`/Order`：1 线性、3 三次样条；缺省 1）。
+    pub order: u8,
     /// 样本原始整数码（按维度主序、每点 n 个连续值）。
     pub samples: Vec<f64>,
 }
@@ -143,8 +145,15 @@ impl SampledFunction {
             bits_per_sample,
             encode: None,
             decode: None,
+            order: 1,
             samples: samples.into(),
         }
+    }
+
+    /// 设置 `/Order`（1 线性或 3 三次样条；其他值在构建期拒绝）。
+    pub fn with_order(mut self, order: u8) -> Self {
+        self.order = order;
+        self
     }
 
     /// 设置 `/Encode`。
@@ -160,6 +169,12 @@ impl SampledFunction {
     }
 
     fn to_object(&self) -> Result<(Dict, Vec<u8>), String> {
+        if self.order != 1 && self.order != 3 {
+            return Err(format!(
+                "/Order must be 1 or 3, got {}",
+                self.order
+            ));
+        }
         let m = validate_domain(&self.domain)?;
         let n = validate_range(&self.range)?;
         if self.size.len() != m {
@@ -230,6 +245,9 @@ impl SampledFunction {
                 "BitsPerSample",
                 Value::Integer(i64::from(self.bits_per_sample)),
             );
+        if self.order != 1 {
+            dict = dict.insert("Order", Value::Integer(i64::from(self.order)));
+        }
         if let Some(encode) = &self.encode {
             dict = dict.insert("Encode", real_array(encode));
         }

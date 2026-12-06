@@ -384,3 +384,44 @@ fn invalid_function_parameters_fail_the_build() {
         "invalid /Code stream",
     );
 }
+
+
+#[test]
+fn sampled_function_writes_order_and_rejects_invalid() {
+    let good = Function::Sampled(
+        SampledFunction::new(
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+            vec![4],
+            8,
+            vec![0.0, 85.0, 170.0, 255.0],
+        )
+        .with_order(3),
+    );
+    let doc = assemble_with_transfer(good);
+    let (_, transfer) = transfer_value(&doc, "GS1");
+    let (num, _) = transfer.as_ref().expect("Type 0 /TR should be a reference");
+    let object = doc.get_object(num).expect("lookup").expect("stream");
+    let dict = match &object.value {
+        Value::Stream(dict, _) => dict,
+        other => panic!("expected stream, got {other:?}"),
+    };
+    assert_eq!(dict.get("Order").and_then(Value::as_integer), Some(3));
+
+    // 非法 /Order 在 assemble 阶段零字节拒绝。
+    let mut b = PdfBuilder::new();
+    let handle = b.function(&Function::Sampled(
+        SampledFunction::new(
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+            vec![4],
+            8,
+            vec![0.0, 85.0, 170.0, 255.0],
+        )
+        .with_order(2),
+    ));
+    let p = b.page(PageSize::A4);
+    b.set_graphics_state(p, &GraphicsState::new().with_transfer_function(handle));
+    let error = b.assemble_document().expect_err("invalid /Order must fail");
+    assert!(error.to_string().contains("Order"), "{error}");
+}

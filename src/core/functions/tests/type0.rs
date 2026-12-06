@@ -146,8 +146,36 @@ fn type0_invalid_bits_error() {
 }
 
 #[test]
-fn type0_order3_unsupported() {
-    let e = Function::from_dict(
+fn type0_order3_cubic_interpolation() {
+    // 4 个等距样本，Catmull-Rom 插值：端点精确命中，
+    // 内部点连续；三次样条不经过中间样本以外的新极值（单调样本）。
+    let f = Function::from_dict(
+        &d(&[
+            ("FunctionType", num(0)),
+            ("Domain", nums(&[0.0, 1.0])),
+            ("Range", nums(&[0.0, 1.0])),
+            ("Size", nums(&[4.0])),
+            ("BitsPerSample", num(8)),
+            ("Order", num(3)),
+        ]),
+        Some(&[0, 85, 170, 255]),
+    )
+    .expect("construct");
+    assert!((f.eval(&[0.0]).unwrap()[0] - 0.0).abs() < 1e-9);
+    assert!((f.eval(&[1.0]).unwrap()[0] - 1.0).abs() < 1e-9);
+    // t=0.5 位于样本 1 与 2 之间：Catmull-Rom 得 0.5。
+    let mid = f.eval(&[0.5]).unwrap()[0];
+    assert!((mid - 0.5).abs() < 1e-6, "mid={mid}");
+    // 单调样本下三次插值保持单调。
+    let a = f.eval(&[0.25]).unwrap()[0];
+    let b = f.eval(&[0.75]).unwrap()[0];
+    assert!(a < mid && mid < b, "a={a} mid={mid} b={b}");
+}
+
+#[test]
+fn type0_order3_ignored_when_size_below_four() {
+    // 规范：某维 Size<4 时三次插值不可能，Order 3 被忽略（退回线性）。
+    let f = Function::from_dict(
         &d(&[
             ("FunctionType", num(0)),
             ("Domain", nums(&[0.0, 1.0])),
@@ -157,6 +185,24 @@ fn type0_order3_unsupported() {
             ("Order", num(3)),
         ]),
         Some(&[0, 255]),
+    )
+    .expect("Order 3 with Size 2 must be accepted and ignored");
+    let mid = f.eval(&[0.5]).unwrap()[0];
+    assert!((mid - 0.5).abs() < 1e-9, "linear midpoint, got {mid}");
+}
+
+#[test]
+fn type0_invalid_order_is_rejected() {
+    let e = Function::from_dict(
+        &d(&[
+            ("FunctionType", num(0)),
+            ("Domain", nums(&[0.0, 1.0])),
+            ("Range", nums(&[0.0, 1.0])),
+            ("Size", nums(&[4.0])),
+            ("BitsPerSample", num(8)),
+            ("Order", num(2)),
+        ]),
+        Some(&[0, 85, 170, 255]),
     )
     .unwrap_err();
     assert!(e.0.contains("Order"));
