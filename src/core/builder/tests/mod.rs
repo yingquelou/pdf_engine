@@ -89,6 +89,7 @@ mod action_gotoe;
 mod action_ocg;
 mod action_thread;
 mod action_transition;
+mod additional_actions;
 mod alternate_presentation;
 mod annotation;
 mod annotation_appearance;

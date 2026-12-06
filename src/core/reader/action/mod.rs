@@ -9,12 +9,13 @@ use std::fmt;
 
 use crate::core::reader::content::text_value;
 use crate::core::reader::navigation::{
-    NavigationError, OutlineDestination, OutlineItem, destination::parse_outline_destination,
-    page_tree_index, resolve,
+    NavigationError, OutlineDestination, OutlineItem, catalog,
+    destination::parse_outline_destination, page_tree_index, resolve,
 };
 use crate::core::reader::transition::{Transition, parse_transition};
 use crate::core::types::{Document, Value};
 
+mod additional;
 mod goto3d;
 mod gotoe;
 mod movie;
@@ -23,6 +24,7 @@ mod rendition;
 mod sound;
 mod thread;
 
+pub use additional::{AnnotationActions, CatalogActions, PageActions};
 pub use goto3d::{GoTo3DViewAction, GoTo3DViewSelection};
 pub use gotoe::{
     GoToEAction, GoToETarget, GoToETargetAnnotation, GoToETargetPage, GoToETargetRelation,
@@ -220,6 +222,62 @@ impl Document {
             entries.insert(key.clone(), resolve(self, entry)?);
         }
         Ok(entries)
+    }
+
+    /// 注解的附加动作字典（12.6.3 Table 194，PDF 1.2；PO/PC/PV/PI 为 1.5）。
+    ///
+    /// `annotation` 的 `/AA` 直接字典或间接引用皆可解析；无 `/AA` 返回
+    /// `None`。标准事件名按 Table 194 类型化，未知名原样保留在
+    /// [`AnnotationActions::other`]。动作值本身不可解析时返回类型化错误。
+    pub fn annotation_actions(
+        &self,
+        annotation: &crate::core::reader::annotation::Annotation,
+    ) -> Result<Option<AnnotationActions>, ActionError> {
+        let Some(value) = annotation.dict.get("AA") else {
+            return Ok(None);
+        };
+        let (typed, other) = additional::parse_additional_actions(
+            self,
+            value,
+            "annotation /AA",
+            AnnotationActions::KEYS,
+        )?;
+        Ok(Some(AnnotationActions::from_entries(typed, other)))
+    }
+
+    /// 页面的附加动作字典（12.6.3 Table 195，PDF 1.2）。
+    ///
+    /// `page_index` 为 0 基页号；无 `/AA` 返回 `None`。标准事件名
+    /// `/O` `/C` 类型化，未知名原样保留在 [`PageActions::other`]。
+    pub fn page_actions(&self, page_index: usize) -> Result<Option<PageActions>, ActionError> {
+        let pages = page_tree_index(self)?;
+        let Some(value) = pages.value_at(page_index) else {
+            return Err(ActionError::PageNotFound);
+        };
+        let page = resolve(self, value)?;
+        let dict = page
+            .as_dict()
+            .ok_or_else(|| malformed("page is not a dictionary"))?;
+        let Some(aa) = dict.get("AA") else {
+            return Ok(None);
+        };
+        let (typed, other) =
+            additional::parse_additional_actions(self, aa, "page /AA", PageActions::KEYS)?;
+        Ok(Some(PageActions::from_entries(typed, other)))
+    }
+
+    /// 文档目录的附加动作字典（12.6.3 Table 197，PDF 1.4）。
+    ///
+    /// 无 `/AA` 返回 `None`；标准事件 `/WC` `/WS` `/DS` `/WP` `/DP`
+    /// 类型化，未知名原样保留在 [`CatalogActions::other`]。
+    pub fn catalog_actions(&self) -> Result<Option<CatalogActions>, ActionError> {
+        let catalog = catalog(self)?;
+        let Some(aa) = catalog.get("AA") else {
+            return Ok(None);
+        };
+        let (typed, other) =
+            additional::parse_additional_actions(self, aa, "catalog /AA", CatalogActions::KEYS)?;
+        Ok(Some(CatalogActions::from_entries(typed, other)))
     }
 
     /// 解析动作字典；`value` 可为间接引用。

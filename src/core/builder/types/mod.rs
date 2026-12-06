@@ -34,6 +34,7 @@
 //! - `xmp`：类型化 XMP 包（14.3.2）的构造与 RDF/XML 序列化。
 
 mod action;
+mod additional_actions;
 mod alternate_text;
 mod annotation;
 pub(crate) mod artifact;
@@ -73,6 +74,7 @@ mod viewport;
 mod web_capture;
 mod xmp;
 
+pub use additional_actions::{AnnotationActions, CatalogActions, PageActions};
 pub(crate) use action::ActionRefs;
 pub use action::{
     Action, ActionFileSpec, ActionNamedAction, ActionRemoteDestination, GoTo3DViewAction,

@@ -118,6 +118,7 @@ impl PdfBuilder {
             &mut num,
             &preflight,
             &mut pools,
+            &forms,
             &groups,
             &annot_plan,
             catalog_num,

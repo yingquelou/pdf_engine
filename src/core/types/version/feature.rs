@@ -87,6 +87,10 @@ pub enum PdfFeature {
     /// 注解 measure 字典（`/Measure`，Table 261–263；Line 与
     /// Polygon/PolyLine 自 Table 175/178），PDF 1.7 引入。
     AnnotationMeasure,
+    /// 注解与页面附加动作字典（`/AA` 的 Table 194/195 触发事件），PDF 1.2 引入。
+    AdditionalActions,
+    /// 文档目录附加动作字典（`/AA` 的 Table 197 触发事件），PDF 1.4 引入。
+    CatalogAdditionalActions,
     /// Hide 动作（隐藏/显示注解，12.6.4.10 Table 210），PDF 1.2 引入。
     HideAction,
     /// Set-OCG-State 动作（切换可选内容组状态，12.6.4.12 Table 213），
@@ -295,6 +299,7 @@ impl PdfFeature {
             | PdfFeature::LegacyNamedDestinations => PdfVersion::V1_1,
             PdfFeature::TilingPattern
             | PdfFeature::LinkAnnotationHighlighting
+            | PdfFeature::AdditionalActions
             | PdfFeature::HideAction
             | PdfFeature::FormDataActions
             | PdfFeature::SoundObjects
@@ -320,6 +325,7 @@ impl PdfFeature {
             | PdfFeature::ViewerReadingDirection => PdfVersion::V1_3,
             PdfFeature::JBIG2Decode
             | PdfFeature::Transparency
+            | PdfFeature::CatalogAdditionalActions
             | PdfFeature::ImageIntent
             | PdfFeature::FormButtonOptions
             | PdfFeature::FormChoiceIndices

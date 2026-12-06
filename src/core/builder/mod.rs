@@ -55,7 +55,8 @@ pub use types::{
     AcroForm, Action, ActionFileSpec, ActionNamedAction, ActionRemoteDestination, AlternateImage,
     AnnotationBorderStyle, AnnotationDestination, AnnotationKind, AppearanceCharacteristics,
     ArtifactAttachment, ArtifactProperties, ArtifactSubtype, ArtifactType, AxialShading,
-    BlockAlign, BorderArray, BorderColor, BorderEffect, BorderEffectStyle, BorderStyle,
+    AnnotationActions, BlockAlign, BorderArray, BorderColor, BorderEffect, BorderEffectStyle,
+    BorderStyle, CatalogActions,
     BorderStyles, BorderThickness, CalGray, CalRGB, CalculatorFunction, CalloutLine,
     CaptionPosition, CidEncoding, CidFont, CidFontSubtype, CidSystemInfo, CidVerticalMetrics,
     CidWidth, CollectionItem, CollectionItemValue, CollectionSubitem, CollectionSubitemValue,
@@ -106,7 +107,7 @@ pub use types::{
     XmpPacketError, XmpValue,
 };
 pub use types::{
-    Duplex, NonFullScreenPageMode, PageBoundaryName, PrintScaling, ReadingDirection,
+    Duplex, NonFullScreenPageMode, PageActions, PageBoundaryName, PrintScaling, ReadingDirection,
     ViewerPreferences,
 };
 
@@ -165,6 +166,8 @@ struct PageBuild {
     preferred_zoom: Option<f64>,
     /// 页面 Web Capture 数字标识符（Table 30 `/ID`，14.10.6，PDF 1.3）。
     web_capture_id: Option<Vec<u8>>,
+    /// 页面附加动作字典 `/AA`（12.6.3 Table 195，PDF 1.2）。
+    additional_actions: Option<PageActions>,
     /// `text_code_bytes*` 首次遇到的非法字符码长度；`build` 时据此报错。
     invalid_code_length: Option<usize>,
 }
@@ -302,6 +305,8 @@ pub struct PdfBuilder {
     /// 目录 `/ViewerPreferences` 查看器首选项（12.2，Table 150）；
     /// `None`（默认）时不写出。
     viewer_preferences: Option<ViewerPreferences>,
+    /// 目录附加动作字典 `/AA`（12.6.3 Table 197，PDF 1.4）；`None` 不写出。
+    catalog_actions: Option<CatalogActions>,
 }
 
 impl Default for PdfBuilder {
@@ -352,6 +357,7 @@ impl PdfBuilder {
             xmp_packet: None,
             catalog_piece_info: None,
             viewer_preferences: None,
+            catalog_actions: None,
         }
     }
 
@@ -396,6 +402,7 @@ impl PdfBuilder {
             xmp_packet: None,
             catalog_piece_info: None,
             viewer_preferences: None,
+            catalog_actions: None,
         }
     }
 }

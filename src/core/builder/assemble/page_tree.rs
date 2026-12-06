@@ -2,7 +2,7 @@
 //! `/Dur`、`/Trans`、`/Thumb`、`/Annots`）与其内容流对象。
 
 use crate::core::builder::PdfBuilder;
-use crate::core::builder::types::AnnotationKind;
+use crate::core::builder::types::{ActionRefs, AnnotationKind};
 use crate::core::types::{Array, Dict, Document, Object, PdfFeature, PdfVersion, StreamData, Value};
 use crate::core::writer::WriteError;
 
@@ -239,6 +239,25 @@ impl PdfBuilder {
                 doc.features
                     .borrow_mut()
                     .insert(PdfFeature::PagePresentation);
+            }
+            if let Some(actions) = &p.additional_actions
+                && let Some(aa) = actions.to_dict(
+                    &ActionRefs {
+                        annotation_nums: &annot_plan.annotation_nums,
+                        ocg_nums: &groups.ocg_nums,
+                        sound_nums: &annot_plan.sound_nums,
+                        form_nums: &forms.form_nums,
+                        embedded_nums: &annot_plan.embedded_nums,
+                        rendition_nums: &self.rendition_nums,
+                        rendition_cursor: None,
+                    },
+                    &[],
+                )?
+            {
+                page_dict = page_dict.insert("AA", Value::Dict(aa));
+                doc.features
+                    .borrow_mut()
+                    .insert(PdfFeature::AdditionalActions);
             }
             if let Some(thumbnail_num) = pools.page_thumbnail_nums[i] {
                 page_dict = page_dict.insert("Thumb", Value::Ref(thumbnail_num, 0));

@@ -71,6 +71,7 @@ use trap_net::TrapNetworkEntries;
 pub use watermark::FixedPrint;
 
 use super::Action;
+use super::additional_actions::AnnotationActions;
 use super::movie::{Movie, MoviePlayback};
 use super::three_d::{ThreeDActivation, ThreeDViewSelection};
 use crate::core::reader::navigation::Destination;
@@ -161,6 +162,7 @@ pub struct PdfAnnotation {
     three_d_interactive: Option<bool>,
     three_d_view_box: Option<Vec<f64>>,
     action: Option<Action>,
+    additional_actions: Option<AnnotationActions>,
     destination: Option<AnnotationDestination>,
     popup: Option<usize>,
     popup_parent: Option<usize>,
@@ -225,6 +227,7 @@ impl PdfAnnotation {
             three_d_interactive: None,
             three_d_view_box: None,
             action: None,
+            additional_actions: None,
             destination: None,
             popup: None,
             popup_parent: None,

@@ -113,6 +113,8 @@ impl fmt::Display for PdfFeature {
             PdfFeature::FontCharacteristics => "font characteristics",
             PdfFeature::FontSelectorAttributes => "font selector attributes",
             PdfFeature::LegacyNamedDestinations => "legacy catalog /Dests dictionary",
+            PdfFeature::AdditionalActions => "annotation and page additional-actions dictionaries",
+            PdfFeature::CatalogAdditionalActions => "catalog additional-actions dictionary",
         };
         write!(f, "{name}")
     }

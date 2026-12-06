@@ -1,6 +1,6 @@
 use super::{
-    AcroForm, DocumentInfo, FileIdentifier, LanguageIdentifier, OutputIntent, PdfBuilder,
-    PieceInfo, SeparationGroup, SeparationInfo, XmpPacket,
+    AcroForm, CatalogActions, DocumentInfo, FileIdentifier, LanguageIdentifier, OutputIntent,
+    PdfBuilder, PieceInfo, SeparationGroup, SeparationInfo, XmpPacket,
 };
 use crate::core::types::PdfVersion;
 use crate::core::writer::StreamCompression;
@@ -42,6 +42,15 @@ impl PdfBuilder {
     /// 构建返回 `UnsupportedVersion` 且不写出任何字节。
     pub fn set_catalog_version(&mut self, version: PdfVersion) -> &mut Self {
         self.catalog_version = Some(version);
+        self
+    }
+
+    /// 设置目录附加动作字典（`/AA`，12.6.3 Table 197，PDF 1.4）。
+    ///
+    /// 事件值按标准名类型化，写为直接动作字典；目标版本低于 1.4
+    /// 时构建返回 `UnsupportedVersion` 且零字节输出。
+    pub fn set_catalog_actions(&mut self, actions: CatalogActions) -> &mut Self {
+        self.catalog_actions = Some(actions);
         self
     }
 

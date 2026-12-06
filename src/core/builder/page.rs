@@ -1,6 +1,6 @@
 use super::{
-    ColorSpace, DefaultColorSpace, Font, FormXObject, GroupXObject, ImageData, PageBoundaries,
-    PageBuild, PageSize, PdfBuilder, PieceInfo, Transition, Viewport,
+    ColorSpace, DefaultColorSpace, Font, FormXObject, GroupXObject, ImageData, PageActions,
+    PageBoundaries, PageBuild, PageSize, PdfBuilder, PieceInfo, Transition, Viewport,
 };
 use crate::core::content::ContentStream;
 
@@ -32,6 +32,7 @@ impl PdfBuilder {
             piece_info: None,
             preferred_zoom: None,
             web_capture_id: None,
+            additional_actions: None,
             invalid_code_length: None,
         });
         idx
@@ -298,6 +299,18 @@ impl PdfBuilder {
     pub fn set_page_web_capture_id(&mut self, page: usize, id: impl Into<Vec<u8>>) -> &mut Self {
         if let Some(p) = self.pages.get_mut(page) {
             p.web_capture_id = Some(id.into());
+        }
+        self
+    }
+
+    /// 为指定页设置附加动作字典（`/AA`，12.6.3 Table 195，PDF 1.2）。
+    ///
+    /// 事件名限 `/O`（页面打开）与 `/C`（页面关闭），动作写为直接字典。
+    /// 目标版本低于 1.2 时构建返回 `UnsupportedVersion` 且零字节输出。
+    /// 未知页索引被忽略；重复设置以后一次为准。
+    pub fn set_page_actions(&mut self, page: usize, actions: PageActions) -> &mut Self {
+        if let Some(p) = self.pages.get_mut(page) {
+            p.additional_actions = Some(actions);
         }
         self
     }

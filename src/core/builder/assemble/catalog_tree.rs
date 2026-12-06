@@ -1,6 +1,7 @@
 //! 文档骨架：目录 `/OutputIntents`、`/OCProperties`、`/Lang`、`/Metadata`、`/AcroForm`、
 //! `/Names /EmbeddedFiles` 与 `/Root` 对象，以及 Pages 根节点的 `Kids` 数组。
 
+use crate::core::builder::types::ActionRefs;
 use crate::core::builder::{OptionalContentConfiguration, OptionalContentGroup};
 use crate::core::builder::PdfBuilder;
 use crate::core::builder::types::text_string_value;
@@ -23,6 +24,7 @@ impl PdfBuilder {
         num: &mut i64,
         preflight: &Preflight,
         pools: &mut PoolPlan,
+        forms: &super::plan::FormPlan,
         groups: &GroupPlan,
         annot_plan: &AnnotPlan<'_>,
         catalog_num: i64,
@@ -81,6 +83,25 @@ impl PdfBuilder {
                 "ViewerPreferences",
                 Value::Dict(viewer_preferences::to_dict(preferences)),
             );
+        }
+        // 目录附加动作字典（12.6.3 Table 197，PDF 1.4）：事件值写成
+        // 直接动作字典；GoTo 页号在目录场景无页面资源上下文，按动作
+        // 模型原样写出。版本门禁已在 preflight 完成。
+        if let Some(actions) = &self.catalog_actions
+            && let Some(aa) = actions.to_dict(
+                &ActionRefs {
+                    annotation_nums: &annot_plan.annotation_nums,
+                    ocg_nums: &groups.ocg_nums,
+                    sound_nums: &annot_plan.sound_nums,
+                    form_nums: &forms.form_nums,
+                    embedded_nums: &annot_plan.embedded_nums,
+                    rendition_nums: &self.rendition_nums,
+                    rendition_cursor: None,
+                },
+                &[],
+            )?
+        {
+            catalog_dict = catalog_dict.insert("AA", Value::Dict(aa));
         }
         if !groups.used_ocgs.is_empty() {
             catalog_dict = catalog_dict.insert(

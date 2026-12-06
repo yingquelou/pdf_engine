@@ -24,6 +24,7 @@ mod support;
 
 mod accessibility;
 mod accessibility_semantic_text;
+mod additional_actions;
 mod action;
 mod action_goto3d;
 mod action_gotoe;

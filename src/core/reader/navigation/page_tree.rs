@@ -9,7 +9,7 @@ use super::{MAX_TREE_DEPTH, NavigationError, catalog, malformed, resolve};
 /// 页面树中各页面的间接引用（直接嵌入的页面字典保留 `None`）。
 #[derive(Debug)]
 pub(crate) struct PageTreeIndex {
-    pages: Vec<Option<(i64, i64)>>,
+    pages: Vec<(Option<(i64, i64)>, Value)>,
 }
 
 impl PageTreeIndex {
@@ -20,7 +20,12 @@ impl PageTreeIndex {
     pub(crate) fn index_of(&self, num: i64, generation: i64) -> Option<usize> {
         self.pages
             .iter()
-            .position(|entry| *entry == Some((num, generation)))
+            .position(|(key, _)| *key == Some((num, generation)))
+    }
+
+    /// 取第 `page_index` 个页面的原始值（间接引用或内联字典）。
+    pub(crate) fn value_at(&self, page_index: usize) -> Option<&Value> {
+        self.pages.get(page_index).map(|(_, value)| value)
     }
 }
 
@@ -52,7 +57,7 @@ pub(crate) fn page_tree_index(document: &Document) -> Result<PageTreeIndex, Navi
             .as_dict()
             .ok_or_else(|| malformed("page tree node is not a dictionary"))?;
         match node.get("Type").and_then(Value::as_name) {
-            Some("Page") => pages_out.push(value.as_ref()),
+            Some("Page") => pages_out.push((value.as_ref(), value)),
             Some("Pages") => {
                 let Some(kids) = node.get("Kids") else {
                     continue;

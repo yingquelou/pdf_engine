@@ -278,6 +278,11 @@ pub(in crate::core::builder::assemble) fn annotation_dict(
         };
         dict = dict.insert("A", Value::Dict(action_dict));
     }
+    if let Some(actions) = annot.additional_actions()
+        && let Some(aa) = actions.to_dict(&refs.action_refs(), page_refs)?
+    {
+        dict = dict.insert("AA", Value::Dict(aa));
+    }
     if let Some(destination) = annot.destination() {
         let value = annotation_destination_value(destination, page_refs)?;
         dict = dict.insert("Dest", value);

@@ -21,6 +21,17 @@ impl PdfBuilder {
             if let Some(action) = entry.annot.link().pressed_action() {
                 actions.push(action);
             }
+            if let Some(aa) = entry.annot.additional_actions() {
+                actions.extend(aa.events().iter().map(|(_, action)| action));
+            }
+        }
+        for page in &self.pages {
+            if let Some(aa) = &page.additional_actions {
+                actions.extend(aa.events().iter().map(|(_, action)| action));
+            }
+        }
+        if let Some(aa) = &self.catalog_actions {
+            actions.extend(aa.events().iter().map(|(_, action)| action));
         }
         actions.extend(self.navigation.outline_actions());
         actions
@@ -33,6 +44,24 @@ impl PdfBuilder {
     pub(super) fn action_requirements(&self) -> Result<Vec<PdfFeature>, WriteError> {
         let mut features = Vec::new();
         let thread_beads = self.navigation.article_thread_bead_counts();
+        // 12.6.3 附加动作字典：注解 / 页面（1.2）与目录（1.4）
+        // 的触发事件版本门禁；/media 多媒体事件额外要求 1.5。
+        for entry in &self.annotations {
+            if let Some(aa) = entry.annot.additional_actions() {
+                aa.validate(self.version)?;
+                features.push(PdfFeature::AdditionalActions);
+            }
+        }
+        for page in &self.pages {
+            if let Some(aa) = &page.additional_actions {
+                aa.validate(self.version)?;
+                features.push(PdfFeature::AdditionalActions);
+            }
+        }
+        if let Some(aa) = &self.catalog_actions {
+            aa.validate(self.version)?;
+            features.push(PdfFeature::CatalogAdditionalActions);
+        }
         for action in self.used_actions() {
             validate_action(
                 action,

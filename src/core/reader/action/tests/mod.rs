@@ -4,6 +4,8 @@ use crate::core::types::{Array, Dict, Document, Object, Trailer, Value};
 
 use super::*;
 
+mod additional;
+
 const PAGES_OBJECT: i64 = 2;
 const PAGE_BASE: i64 = 10;
 
