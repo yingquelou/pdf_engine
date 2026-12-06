@@ -19,12 +19,13 @@ fn parse_graphics_state_operators() {
 
 #[test]
 fn parse_path_construction_operators() {
-    let input = b"100 200 m 300 400 l h";
+    let input = b"100 200 m 300 400 l h 2 3 40 50 re";
     let ops = parse_content_stream(input).unwrap();
-    assert_eq!(ops.len(), 3);
+    assert_eq!(ops.len(), 4);
     assert!(matches!(ops[0], Op::MoveTo(100.0, 200.0)));
     assert!(matches!(ops[1], Op::LineTo(300.0, 400.0)));
     assert!(matches!(ops[2], Op::CloseSubpath));
+    assert!(matches!(ops[3], Op::Rectangle(2.0, 3.0, 40.0, 50.0)));
 }
 
 #[test]

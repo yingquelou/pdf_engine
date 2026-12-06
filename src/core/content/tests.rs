@@ -179,8 +179,15 @@ fn path_construction_all_kinds() {
         y3: 4.0,
     });
     s.push(Op::ClosePath);
+    s.push(Op::Rectangle {
+        x: 2.0,
+        y: 3.0,
+        w: 40.0,
+        h: 50.0,
+    });
     let bytes = s.to_bytes();
     let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("2.0 3.0 40.0 50.0 re\n"));
     assert!(text.contains("0.0 0.0 m\n"));
     assert!(text.contains("10.0 10.0 l\n"));
     assert!(text.contains("1.0 2.0 3.0 4.0 5.0 6.0 c\n"));
