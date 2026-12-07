@@ -238,7 +238,7 @@ fn find_page_node(
 
 /// Resolve a page's `/Resources`, walking `/Parent` links with a visited set
 /// and a depth bound.
-fn resolve_page_resources(document: &Document, page: &Dict) -> Option<Value> {
+pub(crate) fn resolve_page_resources(document: &Document, page: &Dict) -> Option<Value> {
     let mut current = page.clone();
     let mut visited: HashSet<(i64, i64)> = HashSet::new();
     for _ in 0..=MAX_PARENT_CHAIN_DEPTH {

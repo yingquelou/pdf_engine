@@ -106,3 +106,44 @@ fn property_handle_in_appended_stream_is_registered_on_the_page() {
         Value::Dict(Dict::new().insert("ActualText", Value::String("extra".into())))
     );
 }
+
+/// 7.7.3 类型化页面模型：写→落盘→读回环应暴露页面对象引用、继承资源、
+/// 页面边界/旋转角、内容流数组与注解列表。
+#[test]
+fn typed_page_model_roundtrips_through_parser() {
+    use pdf_engine::core::builder::GraphicsState;
+    use pdf_engine::core::reader::page_model::PageModelError;
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    builder.set_graphics_state(page, &GraphicsState::new().with_fill_alpha(0.5));
+    builder.text(page, &Font::helvetica(12.0), 72.0, 700.0, "PAGE");
+    let mut extra = ContentStream::new();
+    extra
+        .begin_text()
+        .set_font("F1", 12.0)
+        .show_text("extra")
+        .end_text();
+    builder.append_content_stream(page, extra);
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("build");
+    let doc = parse_buf(&buf);
+
+    let model = doc.page(0).expect("typed page model");
+    assert!(model.object.is_some());
+    // 内容：主流 + 追加流，均按流值给出。
+    assert_eq!(model.contents.len(), 2);
+    assert!(model.contents.iter().all(|c| matches!(c, Value::Stream(_, _))));
+    // 资源：页面资源字典包含字体与 ExtGState。
+    let resources = model.resources.as_ref().expect("/Resources");
+    assert!(resources.get("Font").is_some());
+    assert!(resources.get("ExtGState").is_some());
+    // 边界：A4 介质框 + 缺省旋转角 0。
+    assert!(model.bounds.media.width() > 0.0);
+    assert_eq!(model.bounds.rotate, 0);
+    // 继承条目查询：页面字典自身未声明 /Rotate 时沿父链取缺省。
+    assert_eq!(model.inherited(&doc, "Rotate"), None);
+    // 越界页号返回类型化错误。
+    assert_eq!(doc.page(1), Err(PageModelError::PageNotFound));
+}

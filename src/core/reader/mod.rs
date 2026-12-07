@@ -93,6 +93,7 @@ pub mod optional_content;
 pub mod output_intent;
 pub mod page_box;
 pub mod page_content;
+pub mod page_model;
 pub mod page_presentation;
 mod parser;
 pub mod piece_info;
