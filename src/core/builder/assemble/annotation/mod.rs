@@ -1,5 +1,5 @@
 //! 注解字典写出（12.5.1–12.5.6）：通用条目 + 子类型专有条目（Text `/Name`
-//! `/Open` `/State` `/StateModel`、Caret `/Symbol`、Ink `/InkList`、
+//! `/Open` `/State` `/StateModel`、Caret `/Sy`、Ink `/InkList`、
 //! Line `/L` `/LE` `/LL` `/LLE` `/Cap` `/IT` `/LLO` `/CP` `/CO`、
 //! FreeText `/DA` `/RC` `/Q` `/DS` `/CL` `/IT` `/BE` `/RD` `/LE`、
 //! Polygon/PolyLine `/Vertices` `/IT`、Link `/H` `/PA` `/QuadPoints` `/BS`、

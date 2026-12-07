@@ -111,7 +111,7 @@ pub(in crate::core::builder::assemble) fn annotation_dict(
         dict = dict.insert("StateModel", text_string_value(model));
     }
     if let Some(symbol) = annot.symbol() {
-        dict = dict.insert("Symbol", Value::Name(symbol.into()));
+        dict = dict.insert("Sy", Value::Name(symbol.into()));
     }
     if !annot.ink_paths().is_empty() {
         let paths = annot

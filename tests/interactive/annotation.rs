@@ -127,9 +127,9 @@ fn builder_annotations_roundtrip_through_parser() {
     );
 }
 
-/// 写入 → 重新解析：Text `/Name` `/Open` `/State` `/StateModel`、Caret `/Symbol`
+/// 写入 → 重新解析：Text `/Name` `/Open` `/State` `/StateModel`、Caret `/Sy`
 /// 与 Ink `/InkList` 等子类型专有条目应回读为读端的类型化字段，非 ASCII
-/// 文本串（`/State`）与名字型条目（`/Name`、`/Symbol`）各自保持原值（12.5.6）。
+/// 文本串（`/State`）与名字型条目（`/Name`、`/Sy`）各自保持原值（12.5.6）。
 #[test]
 fn builder_annotation_subtype_entries_roundtrip_through_parser() {
     use pdf_engine::core::builder::{AnnotationKind, PageSize, PdfAnnotation, PdfBuilder};
@@ -169,7 +169,7 @@ fn builder_annotation_subtype_entries_roundtrip_through_parser() {
     assert_eq!(text.is_open, Some(true));
     assert_eq!(text.state, Some("已标记".into()));
     assert_eq!(text.state_model, Some("Marked".into()));
-    assert_eq!(text.symbol, None, "/Symbol belongs to Caret");
+    assert_eq!(text.symbol, None, "/Sy belongs to Caret");
     assert!(text.ink_paths.is_empty(), "/InkList belongs to Ink");
 
     let caret = &annots[1];

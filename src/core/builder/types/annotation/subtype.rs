@@ -340,7 +340,7 @@ impl PdfAnnotation {
         self
     }
 
-    /// Caret 注解符号 `/Symbol`（名字；标准值 `NewLine`、`Cross`）。
+    /// Caret 注解符号 `/Sy`（12.5.6.11 Table 180，名字；标准值 `P`、`None`）。
     pub fn with_symbol(mut self, symbol: impl Into<String>) -> Self {
         self.symbol = Some(symbol.into());
         self
@@ -467,7 +467,7 @@ impl PdfAnnotation {
             self.require_kind(AnnotationKind::Text, "/State and /StateModel")?;
         }
         if self.symbol.is_some() {
-            self.require_kind(AnnotationKind::Caret, "/Symbol")?;
+            self.require_kind(AnnotationKind::Caret, "/Sy")?;
         }
         if !self.ink_paths.is_empty() {
             self.require_kind(AnnotationKind::Ink, "/InkList")?;
@@ -489,7 +489,7 @@ impl PdfAnnotation {
             validate_name_value(icon, "annotation /Name")?;
         }
         if let Some(symbol) = &self.symbol {
-            validate_name_value(symbol, "annotation /Symbol")?;
+            validate_name_value(symbol, "annotation /Sy")?;
         }
         for value in [&self.state, &self.state_model] {
             if let Some(text) = value

@@ -451,7 +451,7 @@ fn caret_annotation_writes_symbol_name() {
     );
     let doc = b.assemble_document().expect("assemble");
     let dict = annot_object(&doc, 3, 0);
-    assert_eq!(dict.get("Symbol"), Some(&Value::Name("Cross".into())));
+    assert_eq!(dict.get("Sy"), Some(&Value::Name("Cross".into())));
     assert!(dict.get("State").is_none(), "no markup state on Caret");
 }
 

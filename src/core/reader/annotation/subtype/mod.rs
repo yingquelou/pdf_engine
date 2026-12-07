@@ -6,7 +6,7 @@
 //! 意图与题注位置名一律落成 `Other` 变体保留原文。
 //!
 //! - Text（Table 172）：`/Name`、`/Open`、`/State`、`/StateModel`
-//! - Caret（Table 180）：`/Symbol`
+//! - Caret（Table 180）：`/Sy`
 //! - Highlight/Underline/Squiggly/StrikeOut（Table 179）：`/QuadPoints`
 //!   按 8 个数一组类型化（[`Annotation::text_markup_quad_groups`]），
 //!   四型共用同一组条目；规范仅要求每组逆时针四点、AP 存在时优先，
@@ -109,7 +109,12 @@ pub(super) fn parse_subtype_entries(dict: &Dict) -> Result<SubtypeEntries> {
         },
         state: parse_name_or_text(dict, "State")?,
         state_model: parse_name_or_text(dict, "StateModel")?,
-        symbol: parse_name_or_text(dict, "Symbol")?,
+        // ISO 32000-1 Table 180 定义 Caret 符号键为 `/Sy`（值 P/None）。
+        // `/Symbol` 是 PDF 2.0 改名后的键，仅作为读端兼容回退。
+        symbol: match parse_name_or_text(dict, "Sy")? {
+            Some(value) => Some(value),
+            None => parse_name_or_text(dict, "Symbol")?,
+        },
         ink_paths: parse_ink_list(dict)?,
         line_endpoints: parse_exact_numbers(dict, "L", 4)?.map(|v| [v[0], v[1], v[2], v[3]]),
         line_endings: parse_line_endings(dict)?,
@@ -181,7 +186,7 @@ fn parse_exact_numbers(dict: &Dict, key: &str, len: usize) -> Result<Option<Vec<
     Ok(Some(values))
 }
 
-/// 名字或文本串条目（Text 注解 `/Name`/`/State`/`/StateModel`、Caret `/Symbol`）
+/// 名字或文本串条目（Text 注解 `/Name`/`/State`/`/StateModel`、Caret `/Sy`）
 /// 统一解码为 `String`；文本串按 `/DF`/UTF-16BE/PDF 文本串规则解码。
 fn parse_name_or_text(dict: &Dict, key: &str) -> Result<Option<String>> {
     let Some(value) = dict.get(key) else {

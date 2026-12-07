@@ -18,7 +18,7 @@
 //! - 子类型表（12.5.3 Table 169：全 26 种名称、引入版本与标记类归属）在 [`kind`]，
 //!   写端子集经 `AnnotationKind::subtype` 复用同一张表。
 //! - 子类型专有条目类型化（12.5.6，解析在 [`subtype`]）：Text `/Name`、`/Open`、
-//!   `/State`、`/StateModel`；Caret `/Symbol`；Ink `/InkList` 路径；
+//!   `/State`、`/StateModel`；Caret `/Sy`；Ink `/InkList` 路径；
 //!   Line `/L`、`/LE`、`/LL`、`/LLE`、`/Cap`、`/IT`、`/LLO`、`/CP`、`/CO`
 //!   （Table 175/176，端点样式与意图、题注位置类型化为枚举）；
 //!   FreeText `/DA`、`/Q`、`/DS`、`/CL`、`/IT`、`/BE`、`/RD`、`/LE`

@@ -74,6 +74,7 @@
 | [next-increments.md](next-increments.md) | 下一批建议增量 |
 | [graph.md](graph.md) | 阶段依赖图与阶段映射 |
 | [spec-consistency.md](spec-consistency.md) | 规范—规划—实现一致性机制（S1–S8） |
+| [coverage-audit.md](coverage-audit.md) | 非 ✅ 矩阵行逐条覆盖审计（109 行分类与权威依据） |
 | [backlog/README.md](backlog/README.md) | backlog 索引 |
 | [backlog/open-decisions.md](backlog/open-decisions.md) | 未分配条目（待决策） |
 | [backlog/open-issues.md](backlog/open-issues.md) | 待核 / 证据路径过期 / 计数不一致 |

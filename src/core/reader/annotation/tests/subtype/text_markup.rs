@@ -51,20 +51,35 @@ fn popup_annotation_reads_parent_reference_and_open_flag() {
 
 #[test]
 fn caret_annotation_reads_symbol_and_absent_entries_stay_none() {
-    let dict = base_annotation("Caret").insert("Symbol", Value::Name("NewLine".into()));
+    // ISO 32000-1 Table 180：Caret 符号键是 `/Sy`，标准值 P/None。
+    let dict = base_annotation("Caret").insert("Sy", Value::Name("P".into()));
     let annotation =
         parse_annotation(&doc(vec![catalog_object()]), 0, None, &dict).expect("caret annotation");
-    assert_eq!(annotation.symbol.as_deref(), Some("NewLine"));
+    assert_eq!(annotation.symbol.as_deref(), Some("P"));
     assert!(annotation.icon_name.is_none());
     assert!(annotation.is_open.is_none());
     assert!(annotation.state.is_none());
     assert!(annotation.state_model.is_none());
 
-    // `/Symbol` 也可写成文本串（真实文件偶见），按文本解码。
-    let loose = base_annotation("Caret").insert("Symbol", Value::String("Cross".into()));
+    // `/Sy` 也可写成文本串（真实文件偶见），按文本解码。
+    let loose = base_annotation("Caret").insert("Sy", Value::String("None".into()));
     let annotation =
         parse_annotation(&doc(vec![catalog_object()]), 0, None, &loose).expect("loose symbol");
-    assert_eq!(annotation.symbol.as_deref(), Some("Cross"));
+    assert_eq!(annotation.symbol.as_deref(), Some("None"));
+
+    // PDF 2.0 的 `/Symbol` 作为读端兼容回退。
+    let fallback = base_annotation("Caret").insert("Symbol", Value::Name("NewLine".into()));
+    let annotation =
+        parse_annotation(&doc(vec![catalog_object()]), 0, None, &fallback).expect("fallback symbol");
+    assert_eq!(annotation.symbol.as_deref(), Some("NewLine"));
+
+    // 两键并存时标准键 `/Sy` 优先。
+    let both = base_annotation("Caret")
+        .insert("Sy", Value::Name("P".into()))
+        .insert("Symbol", Value::Name("Cross".into()));
+    let annotation =
+        parse_annotation(&doc(vec![catalog_object()]), 0, None, &both).expect("both keys");
+    assert_eq!(annotation.symbol.as_deref(), Some("P"));
 }
 
 #[test]
@@ -105,7 +120,7 @@ fn malformed_subtype_entries_are_typed_errors() {
     let cases = vec![
         base_annotation("Text").insert("Open", Value::Integer(1)),
         base_annotation("Text").insert("State", Value::Integer(2)),
-        base_annotation("Caret").insert("Symbol", Value::Integer(0)),
+        base_annotation("Caret").insert("Sy", Value::Integer(0)),
         base_annotation("Ink").insert("InkList", Value::Integer(3)),
         base_annotation("Ink").insert("InkList", Value::Array(Array(vec![Value::Integer(1)]))),
         base_annotation("Ink").insert(

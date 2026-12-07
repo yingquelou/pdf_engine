@@ -113,7 +113,8 @@ pub struct Annotation {
     pub state: Option<String>,
     /// `/StateModel` Text 注解状态模型（文本串，缺省视为 `Marked`）。
     pub state_model: Option<String>,
-    /// `/Symbol` Caret 注解符号（名字；标准值 `NewLine`、`Cross`）。
+    /// `/Sy` Caret 注解符号（12.5.6.11 Table 180，名字；标准值 `P`、`None`）。
+    /// 兼容读回 PDF 2.0 的 `/Symbol`（`NewLine`/`Cross`）键。
     pub symbol: Option<String>,
     /// `/InkList` Ink 注解路径：每条是 x/y 交替的偶数长度有限数值数组。
     pub ink_paths: Vec<Vec<f64>>,
