@@ -200,3 +200,28 @@
 - 阶段 E/F 的「外部工具判签名有效」「真实签名/AcroForm/Tagged PDF/附件 fixture」「第三方阅读器语法检查」按 `docs/roadmap/stages/e-interactive.md` 与 `f-special.md` 验收标准为人工验收项，独立登记、不替代结构断言。
 - 第 10 章颜色转换、扫描转换、半调求值等由 `non-goals.md` 第 1 条明确排除。
 - 线性化接入 `PdfBuilder` 常规输出路径（附录 F）：独立入口 `write_linearized` 已具备六张 hint 表与布局写端；集成属 `open-decisions.md` 待决策/工程范围项，不改变线性化文件按普通路径可读的事实。
+
+## 阶段 E/F 剩余缺口逐项处置
+
+依据 `docs/roadmap/stages/e-interactive.md` 与 `f-special.md` 的「剩余缺口」原文，逐项给出处置口径：
+
+| 增量 | 缺口原文要点 | 处置 |
+|---|---|---|
+| E1 | 缩略图读端未按 12.3.4 忽略无关条目 | 已实现（`reader/thumbnail.rs::thumbnail_image_value`），阶段注过期 |
+| E1 | 自动换页行为、演示状态不建模 | 渲染/交互运行时，非目标 |
+| E2 | 外观流内容生成、标记外观（高亮 BM/波浪流）不建模 | 渲染语义，非目标 |
+| E2 | 几何一致性不校验、reply 链状态流转不建模 | 读端宽容/严格性选择（N6） |
+| E3 | `/D` 远程目标页面号解析未做 | 远程文档无页面树，无法解析，非目标 |
+| E4 | XFA 未实现 | 设计决策不实现（non-goals） |
+| E4 | 无真实 AcroForm fixture | 人工验收，独立登记 |
+| E5 | XMP schema 语义与类型转换、xpacket 包装 | 调用方负责的语义边界（N5） |
+| E6 | `/RF` 只读不写 | 已实现写端（`builder/types/embedded_file.rs::with_related_file`），阶段注过期 |
+| E6 | Sound/Screen/Movie 与 Launch/GoToR 的 Filespec 未联动 | 调用方显式关联（N5） |
+| E7 | 对象流重打包/历史垃圾回收/无源字节增量 | 设计边界（N5） |
+| F1 | 无真实签名 fixture、外部工具判签名有效 | 人工验收，独立登记 |
+| F2 | 结构树严格性（跨页声称/OC 不可见/写端可见注解须声称预检） | 严格性选择（N6）；结构树类型化读写已落地 |
+| F3 | 第三方阅读器语法检查 | 人工验收，独立登记 |
+| F4 | 13.6.5 坐标系、`aw` 矩阵在 U3D 载荷 | PDF 字典层已实现，二进制载荷非目标 |
+| F5 | 剩 Web Capture、线性化输出与 hint 流、PDF 2.0 差异 | Web Capture 矩阵 ✅、线性化独立入口已落地、PDF 2.0 输出非目标；阶段注过期 |
+
+> 结论：E/F 的「剩余缺口」中三条为过期注记（E1 缩略图、E6 `/RF`、F5 Web Capture），其余均落在人工验收、渲染语义、设计边界或严格性选择，不构成 ISO 32000-1 语法层未实现特性。
