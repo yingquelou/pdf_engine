@@ -158,6 +158,29 @@ impl Document {
             }
             None => self.shading_model(shading_value)?,
         };
-        Ok(ShadingPattern { matrix, shading })
+        // §8.7.4.2：着色图案字典可带 `/ExtGState`，绘制时临时生效的
+        // 图形状态参数字典（11.6.7 仅在着色图案场景生效）。原值保留，
+        // 调用方经 `Document::ext_g_state` 类型化。
+        let ext_g_state = match dict.get("ExtGState") {
+            None => None,
+            Some(value) => {
+                let resolved = self
+                    .resolve_graphics_state_value(value)
+                    .map_err(|_| malformed("shading pattern /ExtGState is unresolved"))?;
+                match resolved {
+                    Value::Dict(_) | Value::Stream(_, _) | Value::Ref(_, _) => Some(resolved),
+                    _ => {
+                        return Err(malformed(
+                            "shading pattern /ExtGState must be a dictionary or reference",
+                        ));
+                    }
+                }
+            }
+        };
+        Ok(ShadingPattern {
+            matrix,
+            ext_g_state,
+            shading,
+        })
     }
 }

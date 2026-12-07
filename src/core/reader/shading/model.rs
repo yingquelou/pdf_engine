@@ -2,7 +2,7 @@
 
 use crate::core::functions::Function;
 use crate::core::reader::color_space::ColorSpaceModel;
-use crate::core::types::Dict;
+use crate::core::types::{Dict, Value};
 
 /// 网格顶点记录：标志位、坐标与颜色分量（带 `/Function` 时为单个参数变量）。
 #[derive(Debug, Clone, PartialEq)]
@@ -209,6 +209,9 @@ pub struct TilingPattern {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShadingPattern {
     pub matrix: Option<[f64; 6]>,
+    /// `/ExtGState`（§8.7.4.2、11.6.7）：着色图案绘制时临时生效的图形
+    /// 状态参数字典；原值保留，调用方经 `Document::ext_g_state` 类型化。
+    pub ext_g_state: Option<Value>,
     pub shading: ShadingModel,
 }
 

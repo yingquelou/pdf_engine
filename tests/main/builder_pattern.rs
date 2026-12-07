@@ -285,7 +285,13 @@ fn reader_shading_pattern_model_roundtrips_builder_output() {
         )
         .with_extend([true, true]),
     ))
-    .with_matrix([1.0, 0.0, 0.0, 1.0, 10.0, 20.0]);
+    .with_matrix([1.0, 0.0, 0.0, 1.0, 10.0, 20.0])
+    // §8.7.4.2：着色图案字典可带 /ExtGState（绘制时临时生效的图形状态）。
+    .with_ext_g_state(
+        Dict::new()
+            .insert("Type", Value::Name("ExtGState".into()))
+            .insert("ca", Value::Float(0.25)),
+    );
 
     let mut colored_tile = ContentStream::new();
     colored_tile
@@ -373,6 +379,10 @@ fn reader_shading_pattern_model_roundtrips_builder_output() {
         panic!("expected shading pattern, got {shading_pattern:?}");
     };
     assert_eq!(sp.matrix, Some([1.0, 0.0, 0.0, 1.0, 10.0, 20.0]));
+    let Some(Value::Dict(gs)) = &sp.ext_g_state else {
+        panic!("shading pattern /ExtGState should round-trip, got {:?}", sp.ext_g_state);
+    };
+    assert!(matches!(gs.get("ca"), Some(Value::Float(0.25))));
     let ShadingModel::Radial(r) = sp.shading else {
         panic!("expected radial shading inside pattern");
     };

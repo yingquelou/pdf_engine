@@ -135,3 +135,30 @@ fn shading_pattern_accepts_inline_and_referenced_shadings() {
         Err(ShadingError::Unsupported(message)) if message.contains("PatternType 4")
     ));
 }
+
+#[test]
+fn shading_pattern_reads_ext_g_state_dictionary() {
+    let doc = doc_with_objects(vec![]);
+    let gs = dict(&[("Type", name("ExtGState")), ("ca", Value::Float(0.25))]);
+    let ok = doc
+        .pattern(&dict(&[
+            ("PatternType", Value::Integer(2)),
+            ("Shading", axial_dict(&[])),
+            ("ExtGState", gs.clone()),
+        ]))
+        .expect("shading pattern with /ExtGState");
+    let PatternModel::Shading(pattern) = ok else {
+        panic!("expected shading pattern");
+    };
+    assert_eq!(pattern.ext_g_state, Some(gs));
+
+    let bad = doc.pattern(&dict(&[
+        ("PatternType", Value::Integer(2)),
+        ("Shading", axial_dict(&[])),
+        ("ExtGState", Value::Integer(1)),
+    ]));
+    assert!(matches!(
+        bad,
+        Err(ShadingError::Malformed(message)) if message.contains("ExtGState")
+    ));
+}

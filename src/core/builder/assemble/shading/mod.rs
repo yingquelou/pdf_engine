@@ -124,6 +124,9 @@ pub(super) fn pattern_dict(
     if let Some(matrix) = pattern.matrix {
         dict = dict.insert("Matrix", real_array(&matrix));
     }
+    if let Some(ext_g_state) = &pattern.ext_g_state {
+        dict = dict.insert("ExtGState", Value::Dict(ext_g_state.clone()));
+    }
     let shading = if pattern.shading.is_stream() {
         let value = shading_object_value(&pattern.shading, doc, num)?;
         let shading_num = *num;
