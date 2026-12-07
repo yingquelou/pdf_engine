@@ -101,7 +101,7 @@ pub use types::{
     ThreeDRenderMode, ThreeDRenderModeType, ThreeDStreamFormat, ThreeDView, ThreeDViewSelection,
     TilingPattern, TilingType, Transition, TransitionDimension, TransitionDirection,
     TransitionMotion, TransitionStyle, Type10Halftone, Type16Halftone, Type1Halftone,
-    Type2Halftone, Type3Font, Type3Glyph, Type6Halftone,
+    Type2Halftone, Type3Font, Type3Glyph, Type5Halftone, Type6Halftone,
     UserProperty, Viewport, WebCaptureCommand, WebCaptureCommandSettings, WebCaptureImageSet,
     WebCapturePageSet, WebCaptureSource, WritingMode, XmpListItem, XmpListKind, XmpPacket,
     XmpPacketError, XmpValue,

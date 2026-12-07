@@ -126,16 +126,18 @@ fn parses_type2_halftone_with_uncompensated_flag() {
 }
 
 #[test]
-fn type3_to_type5_and_named_halftones_are_unmodeled() {
+fn type3_and_type4_and_named_halftones_are_unmodeled() {
     let document = Document::new();
-    for kind in 3..=5u8 {
+    // 类型 3/4 是 PostScript 专有类型，PDF Table 129 不列出，保留原值；
+    // 类型 5 已在 Table 134 建模，见 type5_halftone_parses_colorants_and_default。
+    for kind in 3..=4u8 {
         let value = Value::Dict(dict(vec![
             ("HalftoneType", Value::Integer(kind as i64)),
             ("ScreenList", Value::Array(Array(vec![Value::Ref(4, 0)]))),
         ]));
         let model = document
             .halftone(&value)
-            .expect("type 3-5 should stay unmodeled");
+            .expect("type 3-4 should stay unmodeled");
         assert_eq!(model, HalftoneModel::Unmodeled(value));
     }
     let named = document
@@ -514,4 +516,138 @@ fn threshold_halftone_reads_through_ext_g_state_ht_entry() {
     };
     assert_eq!((model.x_square, model.y_square), (1, 2));
     assert_eq!(model.samples, vec![10, 20, 30, 40, 50]);
+}
+
+#[test]
+fn type5_halftone_parses_colorants_and_default() {
+    let document = Document::new();
+    let colorant_a = dict(vec![
+        ("HalftoneType", Value::Integer(1)),
+        ("XFrequency", Value::Float(120.0)),
+        ("Angle", Value::Integer(30)),
+        ("SpotFunction", function_dict()),
+    ]);
+    let colorant_b = dict(vec![
+        ("HalftoneType", Value::Integer(2)),
+        ("Frequency", Value::Integer(60)),
+        ("Angle", Value::Integer(75)),
+        ("Width", Value::Integer(0)),
+        ("SpotFunction", function_dict()),
+    ]);
+    let value = Value::Dict(dict(vec![
+        ("Type", Value::Name("Halftone".into())),
+        ("HalftoneType", Value::Integer(5)),
+        ("HalftoneName", Value::String("Coarse".to_string())),
+        ("Cyan", Value::Dict(colorant_a)),
+        ("Magenta", Value::Dict(colorant_b)),
+        (
+            "Default",
+            Value::Dict(dict(vec![
+                ("HalftoneType", Value::Integer(1)),
+                ("XFrequency", Value::Float(90.0)),
+                ("Angle", Value::Integer(15)),
+                ("SpotFunction", function_dict()),
+            ])),
+        ),
+    ]));
+
+    let HalftoneModel::Type5(model) = document.halftone(&value).expect("type 5 should parse")
+    else {
+        panic!("expected a type 5 halftone");
+    };
+    assert_eq!(model.colorants.len(), 2);
+    assert!(matches!(
+        model.colorants.get("Cyan"),
+        Some(HalftoneModel::Type1(_))
+    ));
+    assert!(matches!(
+        model.colorants.get("Magenta"),
+        Some(HalftoneModel::Type2(_))
+    ));
+    assert!(matches!(*model.default, HalftoneModel::Type1(_)));
+    assert_eq!(model.name, Some(Value::String("Coarse".to_string())));
+}
+
+#[test]
+fn type5_halftone_rejects_missing_default_and_nested_type5() {
+    let document = Document::new();
+    let missing_default = Value::Dict(dict(vec![
+        ("HalftoneType", Value::Integer(5)),
+        (
+            "C",
+            Value::Dict(dict(vec![
+                ("HalftoneType", Value::Integer(1)),
+                ("XFrequency", Value::Float(120.0)),
+                ("Angle", Value::Integer(30)),
+                ("SpotFunction", function_dict()),
+            ])),
+        ),
+    ]));
+    assert_halftone_invalid(&document, missing_default, "requires /Default");
+
+    let nested = Value::Dict(dict(vec![
+        ("HalftoneType", Value::Integer(5)),
+        (
+            "Default",
+            Value::Dict(dict(vec![
+                ("HalftoneType", Value::Integer(5)),
+                (
+                    "Default",
+                    Value::Dict(dict(vec![
+                        ("HalftoneType", Value::Integer(1)),
+                        ("XFrequency", Value::Float(120.0)),
+                        ("Angle", Value::Integer(30)),
+                        ("SpotFunction", function_dict()),
+                    ])),
+                ),
+            ])),
+        ),
+    ]));
+    assert_halftone_invalid(&document, nested, "must not be type 5");
+
+    let colorant_nested = Value::Dict(dict(vec![
+        ("HalftoneType", Value::Integer(5)),
+        (
+            "Default",
+            Value::Dict(dict(vec![
+                ("HalftoneType", Value::Integer(1)),
+                ("XFrequency", Value::Float(120.0)),
+                ("Angle", Value::Integer(30)),
+                ("SpotFunction", function_dict()),
+            ])),
+        ),
+        (
+            "C",
+            Value::Dict(dict(vec![
+                ("HalftoneType", Value::Integer(5)),
+                (
+                    "Default",
+                    Value::Dict(dict(vec![
+                        ("HalftoneType", Value::Integer(1)),
+                        ("XFrequency", Value::Float(120.0)),
+                        ("Angle", Value::Integer(30)),
+                        ("SpotFunction", function_dict()),
+                    ])),
+                ),
+            ])),
+        ),
+    ]));
+    assert_halftone_invalid(&document, colorant_nested, "must not be type 5");
+}
+
+#[test]
+fn type3_and_type4_halftones_remain_unmodeled() {
+    let document = Document::new();
+    for kind in [3, 4] {
+        let value = Value::Dict(dict(vec![
+            ("HalftoneType", Value::Integer(kind)),
+            ("Custom", Value::Integer(42)),
+        ]));
+        match document.halftone(&value).expect("postscript type should parse") {
+            HalftoneModel::Unmodeled(Value::Dict(d)) => {
+                assert_eq!(d.get("Custom"), Some(&Value::Integer(42)));
+            }
+            other => panic!("expected unmodeled halftone, got {other:?}"),
+        }
+    }
 }

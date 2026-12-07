@@ -115,7 +115,7 @@ pub use graphics_state::{
 };
 pub use halftone::{
     Halftone, HalftoneDictionary, HalftoneValue, Type1Halftone, Type10Halftone, Type16Halftone,
-    Type2Halftone, Type6Halftone,
+    Type2Halftone, Type5Halftone, Type6Halftone,
 };
 pub use image::{
     AlternateImage, CalGray, CalRGB, ColorSpace, DefaultColorSpace, DeviceNAttributeSubtype,

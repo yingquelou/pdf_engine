@@ -1,10 +1,11 @@
 //! 半色调字典（ISO 32000-1 §10.5.4 Table 168–170）。
 //!
 //! 建模类型 1（`/XFrequency` + `/SpotFunction`）与类型 2
-//! （`/Frequency`/`/Width`，可 `/Uncompensated`）的加网半色调字典，以及
-//! 半色调包装字典（`/DefaultHalftoneType` + 按色料条目）。`/SpotFunction`
-//! 与 `/TransferFunction` 以 [`PdfBuilder::function`] 注册后的句柄引用，
-//! 组装阶段解析为函数对象值（同一句柄只写一次）。
+//! （`/Frequency`/`/Width`，可 `/Uncompensated`）的加网半色调字典，类型 5
+//! 多色料半色调（`/HalftoneType 5` + 按色料条目 + 必填 `/Default`，
+//! Table 134），以及半色调包装字典（`/DefaultHalftoneType` + 按色料条目）。
+//! `/SpotFunction` 与 `/TransferFunction` 以 [`PdfBuilder::function`] 注册
+//! 后的句柄引用，组装阶段解析为函数对象值（同一句柄只写一次）。
 //!
 //! [`PdfBuilder::function`]: super::super::PdfBuilder::function
 
@@ -85,6 +86,47 @@ pub struct Type16Halftone {
     pub transfer_function: Option<usize>,
 }
 
+/// 类型 5 多色料半色调字典（Table 134）。
+///
+/// 各色料值须为其它类型的半色调（不得为类型 5）；`/Default` 必填。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type5Halftone {
+    /// 色料名 → 该色料的半色调（不含 `Default`）。
+    pub colorants: BTreeMap<String, Halftone>,
+    /// `/Default`：未单独列出的色料所用半色调。
+    pub default: Box<Halftone>,
+    /// 可选 `/HalftoneName`。
+    pub name: Option<String>,
+}
+
+impl Type5Halftone {
+    /// 创建类型 5 半色调，`default` 为必填的 `/Default` 半色调。
+    pub fn new(default: Halftone) -> Self {
+        Self {
+            colorants: BTreeMap::new(),
+            default: Box::new(default),
+            name: None,
+        }
+    }
+
+    /// 为色料 `name` 设置独立半色调（不得为类型 5）。
+    pub fn with_colorant(mut self, name: impl Into<String>, halftone: Halftone) -> Self {
+        self.colorants.insert(name.into(), halftone);
+        self
+    }
+
+    /// 设置可选 `/HalftoneName`。
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// 所有半色调（色料 + 缺省），用于函数句柄收集与校验。
+    fn all_halftones(&self) -> impl Iterator<Item = &Halftone> {
+        self.colorants.values().chain(std::iter::once(&*self.default))
+    }
+}
+
 /// 已建模的单个半色调字典。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Halftone {
@@ -105,6 +147,8 @@ pub enum Halftone {
 pub enum HalftoneValue {
     /// 包装字典（Table 168）：默认类型 + 按色料覆盖。
     Dictionary(HalftoneDictionary),
+    /// 类型 5 多色料半色调（Table 134）。
+    Type5(Type5Halftone),
     /// 直接半色调字典/流（类型 1/2 字典与 6/10/16 阈值流）。
     Single(Halftone),
 }
@@ -113,6 +157,10 @@ impl HalftoneValue {
     pub(crate) fn function_handles(&self) -> Box<dyn Iterator<Item = usize> + '_> {
         match self {
             Self::Dictionary(dict) => Box::new(dict.function_handles()),
+            Self::Type5(t5) => Box::new(
+                t5.all_halftones()
+                    .flat_map(|halftone| halftone.function_handles().into_iter().flatten()),
+            ),
             Self::Single(halftone) => Box::new(halftone.function_handles().into_iter().flatten()),
         }
     }
@@ -120,6 +168,7 @@ impl HalftoneValue {
     pub(crate) fn validate(&self) -> Result<(), String> {
         match self {
             Self::Dictionary(dict) => dict.validate(),
+            Self::Type5(t5) => t5.validate(),
             Self::Single(halftone) => halftone.validate(),
         }
     }
@@ -131,6 +180,7 @@ impl HalftoneValue {
     ) -> Result<Value, String> {
         match self {
             Self::Dictionary(dict) => dict.to_value(resolve, resolve_stream),
+            Self::Type5(t5) => t5.to_value(resolve, resolve_stream),
             Self::Single(halftone) => halftone.to_value(resolve, resolve_stream),
         }
     }
@@ -318,6 +368,55 @@ impl Halftone {
             }
             Self::Type6(_) | Self::Type10(_) | Self::Type16(_) => unreachable!(),
         }
+        Ok(Value::Dict(dict))
+    }
+}
+
+impl Type5Halftone {
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        for (name, halftone) in &self.colorants {
+            if !is_valid_pdf_name(name) {
+                return Err(format!(
+                    "halftone colorant name {name:?} is not a valid PDF name"
+                ));
+            }
+            if halftone.halftone_type() == 5 {
+                return Err(format!("halftone type 5 colorant {name} must not be type 5"));
+            }
+            halftone
+                .validate()
+                .map_err(|message| format!("colorant {name}: {message}"))?;
+        }
+        if self.default.halftone_type() == 5 {
+            return Err("halftone type 5 /Default must not be type 5".to_string());
+        }
+        self.default
+            .validate()
+            .map_err(|message| format!("default: {message}"))?;
+        if let Some(name) = &self.name {
+            if name.is_empty() {
+                return Err("halftone /HalftoneName must be non-empty".to_string());
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn to_value(
+        &self,
+        resolve: &mut impl FnMut(usize) -> Option<Value>,
+        resolve_stream: &mut impl FnMut(&Halftone) -> Option<i64>,
+    ) -> Result<Value, String> {
+        self.validate()?;
+        let mut dict = Dict::new()
+            .insert("Type", Value::Name("Halftone".into()))
+            .insert("HalftoneType", Value::Integer(5));
+        if let Some(name) = &self.name {
+            dict = dict.insert("HalftoneName", Value::String(name.clone()));
+        }
+        for (name, halftone) in &self.colorants {
+            dict = dict.insert(name.clone(), halftone.to_value(resolve, resolve_stream)?);
+        }
+        dict = dict.insert("Default", self.default.to_value(resolve, resolve_stream)?);
         Ok(Value::Dict(dict))
     }
 }

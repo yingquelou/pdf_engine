@@ -405,3 +405,91 @@ fn builder_transparency_extensions_roundtrip_through_parser() {
 
     assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("XTND"));
 }
+
+/// 写入 → 重新解析：类型 5 多色料半色调（Table 134）的色料字典、
+/// 必填 `/Default` 与可选 `/HalftoneName` 应写出并被读端按类型还原。
+#[test]
+fn builder_type5_halftone_roundtrips_through_parser() {
+    use pdf_engine::core::builder::{
+        ExponentialFunction, Font, Function, GraphicsState, Halftone, PageSize, PdfBuilder,
+        Type1Halftone, Type2Halftone, Type5Halftone,
+    };
+    use pdf_engine::core::reader::graphics_state::{
+        HalftoneModel, Type1Halftone as RType1, Type2Halftone as RType2, Type5Halftone as RType5,
+    };
+
+    let mut builder = PdfBuilder::new();
+    let page = builder.page(PageSize::A4);
+    let spot = builder.function(&Function::Exponential(ExponentialFunction::new(
+        vec![0.0, 1.0],
+        2.2,
+    )));
+    let t1 = |frequency| {
+        Halftone::Type1(Type1Halftone {
+            x_frequency: frequency,
+            angle: 15.0,
+            spot_function: spot,
+            transfer_function: None,
+        })
+    };
+    let t2 = Halftone::Type2(Type2Halftone {
+        frequency: 133.3,
+        angle: 75.0,
+        width: 0.5,
+        uncompensated: true,
+        spot_function: spot,
+        transfer_function: None,
+    });
+    let halftone = Type5Halftone::new(t1(90.0))
+        .with_colorant("Cyan", t1(120.0))
+        .with_colorant("Magenta", t2)
+        .with_name("Coarse");
+    builder.set_graphics_state(page, &GraphicsState::new().with_halftone_type5(halftone));
+    builder.text(page, &Font::helvetica(12.0), 72.0, 720.0, "HT5");
+
+    let mut buf = Vec::new();
+    builder.build(&mut buf).expect("PDF build");
+    let reparsed = parse_buf(&buf);
+
+    let states = reparsed
+        .ext_g_states(
+            first_page_dict(&reparsed)
+                .get("Resources")
+                .and_then(Value::as_dict)
+                .expect("/Resources"),
+        )
+        .expect("parse /ExtGState resources");
+    let gs = states.get("GS1").expect("GS1 graphics state");
+    let raw = gs.halftone.as_ref().expect("GS1 should carry /HT");
+    let HalftoneModel::Type5(RType5 {
+        colorants,
+        default,
+        name,
+    }) = reparsed.halftone(raw).expect("typed halftone")
+    else {
+        panic!("expected a type 5 halftone");
+    };
+    assert_eq!(name, Some(Value::String("Coarse".into())));
+    match colorants.get("Cyan") {
+        Some(HalftoneModel::Type1(RType1 { x_frequency, .. })) => {
+            assert_eq!(*x_frequency, 120.0);
+        }
+        other => panic!("colorant Cyan should be typed, got {other:?}"),
+    }
+    match colorants.get("Magenta") {
+        Some(HalftoneModel::Type2(RType2 {
+            frequency, width, ..
+        })) => {
+            assert!((frequency - 133.3).abs() < 1e-9);
+            assert_eq!(*width, 0.5);
+        }
+        other => panic!("colorant Magenta should be typed, got {other:?}"),
+    }
+    match *default {
+        HalftoneModel::Type1(RType1 { x_frequency, .. }) => {
+            assert_eq!(x_frequency, 90.0);
+        }
+        other => panic!("default should be typed, got {other:?}"),
+    }
+    assert_eq!(reparsed.extract_page_text(0).as_deref(), Some("HT5"));
+}

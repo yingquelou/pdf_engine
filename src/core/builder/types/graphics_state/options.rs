@@ -1,7 +1,7 @@
 use crate::core::types::{Array, Value};
 
 use super::super::Font;
-use super::super::halftone::{Halftone, HalftoneDictionary, HalftoneValue};
+use super::super::halftone::{Halftone, HalftoneDictionary, HalftoneValue, Type5Halftone};
 use super::model::{DashPattern, GraphicsState, GraphicsStateFont, SoftMask};
 
 impl GraphicsState {
@@ -177,6 +177,12 @@ impl GraphicsState {
     /// 设置 `/HT` 为直接半色调字典或阈值数组流（类型 1/2/6/10/16）。
     pub fn with_halftone_single(mut self, halftone: Halftone) -> Self {
         self.halftone = Some(HalftoneValue::Single(halftone));
+        self
+    }
+
+    /// 设置 `/HT` 为类型 5 多色料半色调字典（Table 134）。
+    pub fn with_halftone_type5(mut self, halftone: Type5Halftone) -> Self {
+        self.halftone = Some(HalftoneValue::Type5(halftone));
         self
     }
 

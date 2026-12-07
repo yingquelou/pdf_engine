@@ -148,6 +148,12 @@ fn collect_threshold_streams(
             }
             Ok(())
         }
+        HalftoneValue::Type5(t5) => {
+            for halftone in t5.colorants.values().chain(std::iter::once(&*t5.default)) {
+                write_one(halftone, doc, num, written)?;
+            }
+            Ok(())
+        }
     }
 }
 

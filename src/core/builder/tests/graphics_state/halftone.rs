@@ -318,3 +318,96 @@ fn invalid_threshold_halftones_fail_the_build() {
     assert!(b.build(&mut out).is_err());
     assert!(out.is_empty());
 }
+
+#[test]
+fn type5_halftone_writes_colorants_and_default() {
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let spot = b.function(&one_output_function());
+    let colorant = |frequency| {
+        Halftone::Type1(Type1Halftone {
+            x_frequency: frequency,
+            angle: 15.0,
+            spot_function: spot,
+            transfer_function: None,
+        })
+    };
+    let halftone = Type5Halftone::new(colorant(90.0))
+        .with_colorant("Cyan", colorant(120.0))
+        .with_colorant("Magenta", colorant(133.0))
+        .with_name("Coarse");
+    b.set_graphics_state(p, &GraphicsState::new().with_halftone_type5(halftone));
+    let doc = b.assemble_document().expect("assemble");
+
+    let (_, gs) = ext_g_state(&doc, 0, "GS1");
+    let ht = gs
+        .get("HT")
+        .expect("/HT")
+        .as_dict()
+        .expect("/HT dictionary");
+    assert_eq!(
+        ht.get("HalftoneType").and_then(Value::as_integer),
+        Some(5)
+    );
+    assert!(matches!(
+        ht.get("HalftoneName"),
+        Some(Value::String(name)) if name == "Coarse"
+    ));
+    let cyan = ht.get("Cyan").expect("/Cyan").as_dict().expect("dictionary");
+    assert_eq!(
+        as_number(cyan.get("XFrequency").expect("/XFrequency")),
+        120.0
+    );
+    let default = ht
+        .get("Default")
+        .expect("/Default")
+        .as_dict()
+        .expect("dictionary");
+    assert_eq!(
+        as_number(default.get("XFrequency").expect("/XFrequency")),
+        90.0
+    );
+}
+
+#[test]
+fn type5_halftone_rejects_invalid_names() {
+    // 非法色料名（含 PDF 名称定界符）在构建期零字节拒绝。
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let spot = b.function(&one_output_function());
+    let invalid = Type5Halftone::new(Halftone::Type1(Type1Halftone {
+        x_frequency: 90.0,
+        angle: 15.0,
+        spot_function: spot,
+        transfer_function: None,
+    }))
+    .with_colorant(
+        "C/M",
+        Halftone::Type1(Type1Halftone {
+            x_frequency: 120.0,
+            angle: 30.0,
+            spot_function: spot,
+            transfer_function: None,
+        }),
+    );
+    b.set_graphics_state(p, &GraphicsState::new().with_halftone_type5(invalid));
+    let mut out = Vec::new();
+    assert!(b.build(&mut out).is_err());
+    assert!(out.is_empty());
+
+    // 空 HalftoneName 同样拒绝。
+    let mut b = PdfBuilder::new();
+    let p = b.page(PageSize::A4);
+    let spot = b.function(&one_output_function());
+    let invalid = Type5Halftone::new(Halftone::Type1(Type1Halftone {
+        x_frequency: 90.0,
+        angle: 15.0,
+        spot_function: spot,
+        transfer_function: None,
+    }))
+    .with_name("");
+    b.set_graphics_state(p, &GraphicsState::new().with_halftone_type5(invalid));
+    let mut out = Vec::new();
+    assert!(b.build(&mut out).is_err());
+    assert!(out.is_empty());
+}

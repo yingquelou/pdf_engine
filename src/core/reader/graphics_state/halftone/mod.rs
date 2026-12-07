@@ -3,8 +3,10 @@
 //!
 //! [`Document::halftone`] 把 `/HT` 值解析为 [`HalftoneModel`]：类型 1 与
 //! 类型 2 半色调字典按字段校验并类型化；阈值数组类型 6/10/16 为流，
-//! 按 Table 131/132/133 校验几何条目与样本长度并类型化；类型 3–5 字典、
-//! 色料数组与命名半色调（名称引用）保留原始值（`Unmodeled`），不猜测其语义。
+//! 按 Table 131/132/133 校验几何条目与样本长度并类型化；类型 5 多色料
+//! 字典按 Table 134 解析为 [`Type5Halftone`]（各色料值递归解析，且不得
+//! 为类型 5）。PostScript 专有的类型 3/4 与命名半色调（名称引用）保留
+//! 原始值（`Unmodeled`），不猜测其语义。
 //! 半色调包装字典（`/DefaultHalftoneType` + 按色料条目）解析为
 //! [`CompositeHalftone`]，其色料值递归解析。
 
@@ -45,6 +47,20 @@ pub struct Type2Halftone {
     pub spot_function: Value,
     /// `/TransferFunction` 解析后的函数值（可选）。
     pub transfer_function: Option<Value>,
+}
+
+/// 类型 5 多色料半色调字典（Table 134）。
+///
+/// 键为色料名（PDF 名称对象），值为该色料的半色调字典（可为类型 1/2/6/
+/// 10/16，但不得为类型 5）；`/Default` 是必填的缺省色料半色调。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Type5Halftone {
+    /// 色料名 → 该色料的半色调模型（不含 `/Default`）。
+    pub colorants: BTreeMap<String, HalftoneModel>,
+    /// `/Default`：未单独列出的色料所用半色调（必填，且不得为类型 5）。
+    pub default: Box<HalftoneModel>,
+    /// 可选 `/HalftoneName`（Table 129）。
+    pub name: Option<Value>,
 }
 
 /// 类型 6 半色调：8 位阈值数组流（Table 131）。
@@ -115,6 +131,8 @@ pub enum HalftoneModel {
     Type1(Type1Halftone),
     /// 类型 2 半色调字典。
     Type2(Type2Halftone),
+    /// 类型 5 多色料半色调字典（Table 134）。
+    Type5(Type5Halftone),
     /// 类型 6 阈值数组流。
     Type6(Type6Halftone),
     /// 类型 10 阈值数组流。
@@ -123,8 +141,8 @@ pub enum HalftoneModel {
     Type16(Type16Halftone),
     /// 半色调包装字典。
     Composite(CompositeHalftone),
-    /// 不建模的形态（类型 3–5 字典、色料数组、命名半色调引用），
-    /// 保留解析后的原始值以便透传。
+    /// 不建模的形态（PostScript 专有类型 3/4 字典、色料数组、命名半色调
+    /// 引用），保留解析后的原始值以便透传。
     Unmodeled(Value),
 }
 
@@ -170,6 +188,7 @@ impl Document {
                 match kind {
                     1 => self.parse_type1(dict).map(HalftoneModel::Type1),
                     2 => self.parse_type2(dict).map(HalftoneModel::Type2),
+                    5 => self.parse_type5(dict).map(HalftoneModel::Type5),
                     6 => self
                         .parse_type6(dict, &resolved)
                         .map(HalftoneModel::Type6),
@@ -179,7 +198,9 @@ impl Document {
                     16 => self
                         .parse_type16(dict, &resolved)
                         .map(HalftoneModel::Type16),
-                    3..=5 => Ok(HalftoneModel::Unmodeled(written.clone())),
+                    // 类型 3/4 只在 PostScript 中定义，PDF（Table 129）
+                    // 不列出；保留原值透传。
+                    3 | 4 => Ok(HalftoneModel::Unmodeled(written.clone())),
                     other => Err(invalid(format!(
                         "halftone /HalftoneType {other} is not supported"
                     ))),
@@ -231,6 +252,70 @@ impl Document {
             spot_function,
             transfer_function,
         })
+    }
+
+    /// 类型 5 多色料半色调（Table 134）：色料键均为 PDF 名称对象，
+    /// 值须为其它类型的半色调字典/流（不得为类型 5），`/Default` 必填。
+    fn parse_type5(&self, dict: &Dict) -> Result<Type5Halftone, GraphicsStateError> {
+        let name = match dict.get("HalftoneName") {
+            None => None,
+            Some(value) => {
+                let resolved = self.resolve_graphics_state_value(value)?;
+                match resolved {
+                    Value::String(ref bytes) if !bytes.is_empty() => Some(resolved.clone()),
+                    _ => {
+                        return Err(invalid(
+                            "halftone /HalftoneName must be a non-empty byte string"
+                        ));
+                    }
+                }
+            }
+        };
+        let default_value = dict
+            .get("Default")
+            .ok_or_else(|| invalid("halftone type 5 requires /Default"))?;
+        let default = self.parse_component_halftone(default_value)?;
+        if matches!(default, HalftoneModel::Type5(_)) {
+            return Err(invalid("halftone type 5 /Default must not be type 5"));
+        }
+
+        let mut colorants = BTreeMap::new();
+        for (key, value) in &dict.0 {
+            match key.as_str() {
+                "Type" | "HalftoneType" | "HalftoneName" | "Default" => continue,
+                _ => {}
+            }
+            // Table 134：色料键须为名称对象（此处 Dict 的键即 PDF 名称）。
+            let component = self.parse_component_halftone(value)?;
+            if matches!(component, HalftoneModel::Type5(_)) {
+                return Err(invalid(format!(
+                    "halftone type 5 colorant {key} must not be type 5"
+                )));
+            }
+            colorants.insert(key.clone(), component);
+        }
+        Ok(Type5Halftone {
+            colorants,
+            default: Box::new(default),
+            name,
+        })
+    }
+
+    /// 解析类型 5 的单个色料半色调：须为字典/流或命名半色调引用。
+    fn parse_component_halftone(
+        &self,
+        value: &Value,
+    ) -> Result<HalftoneModel, GraphicsStateError> {
+        let resolved = self.resolve_graphics_state_value(value)?;
+        match &resolved {
+            Value::Name(_) => Ok(HalftoneModel::Unmodeled(resolved)),
+            Value::Dict(_) | Value::Stream(_, _) => {
+                self.parse_halftone_dict(&resolved, &resolved)
+            }
+            _ => Err(invalid(
+                "halftone type 5 colorant value must be a dictionary, stream or name",
+            )),
+        }
     }
 
     fn parse_type6(
