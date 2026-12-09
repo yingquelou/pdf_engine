@@ -48,6 +48,26 @@ fn square_and_circle_annotations_read_border_effect_and_rect_differences() {
 }
 
 #[test]
+fn caret_annotation_reads_rect_differences() {
+    // 12.5.6.11 Table 180：Caret /RD 由通用解析器按四数非负规则读取。
+    let dict = base_annotation("Caret")
+        .insert("Sy", Value::Name("P".into()))
+        .insert(
+            "RD",
+            Value::Array(Array(vec![
+                Value::Integer(1),
+                Value::Integer(2),
+                Value::Integer(3),
+                Value::Integer(4),
+            ])),
+        );
+    let annotation =
+        parse_annotation(&doc(vec![catalog_object()]), 0, None, &dict).expect("caret annotation");
+    assert_eq!(annotation.subtype, AnnotationSubtype::Caret);
+    assert_eq!(annotation.text_rectangle, Some([1.0, 2.0, 3.0, 4.0]));
+}
+
+#[test]
 fn polygon_annotation_reads_vertices_and_cloud_intent() {
     let dict = base_annotation("Polygon")
         .insert(

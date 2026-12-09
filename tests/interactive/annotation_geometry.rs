@@ -44,12 +44,19 @@ fn builder_geometry_annotation_entries_roundtrip_through_parser() {
             .with_line_endings(BuilderLineEndStyle::OpenArrow, BuilderLineEndStyle::Slash)
             .with_polygon_intent(BuilderPolygonIntent::PolyLineDimension),
     );
+    // 12.5.6.11 Table 180：Caret 的 /RD（PDF 1.5）写出后应可读回。
+    builder.add_annotation(
+        p0,
+        PdfAnnotation::new(AnnotationKind::Caret, [72.0, 320.0, 200.0, 380.0])
+            .with_symbol("P")
+            .with_text_rectangle([2.0, 3.0, 4.0, 5.0]),
+    );
     let mut buf = Vec::new();
     builder.build(&mut buf).expect("build");
 
     let doc = parse_buf(&buf);
     let annotations = doc.page_annotations(0).expect("annotations");
-    assert_eq!(annotations.len(), 4);
+    assert_eq!(annotations.len(), 5);
 
     let square = &annotations[0];
     assert_eq!(square.subtype, AnnotationSubtype::Square);
@@ -100,4 +107,8 @@ fn builder_geometry_annotation_entries_roundtrip_through_parser() {
     // 数组 `/LE` 不落入 FreeText 的单名字字段。
     assert!(polyline.callout_ending.is_none());
     assert!(polyline.border_effect.is_none());
+
+    let caret = &annotations[4];
+    assert_eq!(caret.subtype, AnnotationSubtype::Caret);
+    assert_eq!(caret.text_rectangle, Some([2.0, 3.0, 4.0, 5.0]));
 }

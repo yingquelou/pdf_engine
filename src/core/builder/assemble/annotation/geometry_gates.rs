@@ -4,7 +4,7 @@ use crate::core::writer::WriteError;
 
 /// 几何类注解（Square/Circle/Polygon/PolyLine）子类型专有条目对应的特性集合。
 ///
-/// `/BE` PDF 1.5（Square/Circle/Polygon）、`/RD` PDF 1.5（Square/Circle）、
+/// `/BE` PDF 1.5（Square/Circle/Polygon）、`/RD` PDF 1.5（Square/Circle/Caret）、
 /// `/IT /PolygonCloud` PDF 1.6、`/IT` 标注类 PDF 1.7。FreeText 的同名条目
 /// 归 [`free_text_feature_gate`] 门禁，不在此重复。
 pub(in crate::core::builder::assemble) fn geometry_features(
@@ -30,7 +30,10 @@ pub(in crate::core::builder::assemble) fn geometry_features(
         features.push(PdfFeature::AnnotationBorderEffect);
     }
     if border.text_rectangle().is_some()
-        && matches!(kind, AnnotationKind::Square | AnnotationKind::Circle)
+        && matches!(
+            kind,
+            AnnotationKind::Square | AnnotationKind::Circle | AnnotationKind::Caret
+        )
     {
         features.push(PdfFeature::AnnotationRectDifferences);
     }

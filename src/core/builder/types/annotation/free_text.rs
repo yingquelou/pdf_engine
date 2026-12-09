@@ -294,7 +294,9 @@ impl PdfAnnotation {
         self
     }
 
-    /// FreeText 内部文本矩形差值 `/RD`（PDF 1.6；左、上、右、下四边各 ≥0）。
+    /// 内部文本矩形差值 `/RD`（Table 174/177/180；左、上、右、下四边各 ≥0，
+    /// 且四边差值之和须小于 `/Rect` 对应边长）。FreeText 上为 PDF 1.6 条目，
+    /// Square/Circle 与 Caret 上为 PDF 1.5 条目。
     pub fn with_text_rectangle(mut self, text_rectangle: [f64; 4]) -> Self {
         self.free_text.text_rectangle = Some(text_rectangle);
         self
@@ -336,6 +338,7 @@ impl PdfAnnotation {
                     AnnotationKind::FreeText,
                     AnnotationKind::Square,
                     AnnotationKind::Circle,
+                    AnnotationKind::Caret,
                 ],
                 "annotation /RD (rect differences)",
             )?;

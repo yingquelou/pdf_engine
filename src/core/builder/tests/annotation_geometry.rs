@@ -247,6 +247,58 @@ fn rect_differences_must_fit_inside_rect() {
 }
 
 #[test]
+fn caret_annotation_writes_rect_differences() {
+    // 12.5.6.11 Table 180：Caret 的 /RD 为四数非负，PDF 1.5 起可用。
+    let mut b = PdfBuilder::with_version(PdfVersion::V1_5);
+    let p0 = b.page(PageSize::A4);
+    b.add_annotation(
+        p0,
+        PdfAnnotation::new(AnnotationKind::Caret, [10.0, 10.0, 110.0, 60.0])
+            .with_symbol("P")
+            .with_text_rectangle([1.0, 2.0, 3.0, 4.0]),
+    );
+    let doc = b.assemble_document().expect("assemble");
+    let dict = annot_object(&doc, 3, 0);
+    assert_eq!(dict.get("Subtype"), Some(&Value::Name("Caret".into())));
+    let diff = dict.get("RD").and_then(|v| v.as_array()).expect("/RD");
+    assert_eq!(
+        diff.0,
+        vec![
+            Value::Float(1.0),
+            Value::Float(2.0),
+            Value::Float(3.0),
+            Value::Float(4.0)
+        ]
+    );
+    assert_eq!(dict.get("Sy"), Some(&Value::Name("P".into())));
+    let features = doc.features.borrow();
+    assert!(
+        features.contains(PdfFeature::AnnotationRectDifferences),
+        "Caret /RD must record the 1.5 rect-differences feature"
+    );
+}
+
+#[test]
+fn caret_rect_differences_are_version_gated_and_validated() {
+    let caret = || PdfAnnotation::new(AnnotationKind::Caret, [0.0, 0.0, 10.0, 10.0]);
+    // Caret 子类型本身要求 PDF 1.5，故 1.4 必然拒绝（Table 180 /RD 同为 1.5 条目）。
+    let error = build_one(caret().with_text_rectangle([0.0, 0.0, 0.0, 0.0]), PdfVersion::V1_4)
+        .expect_err("1.4 rejects Caret /RD");
+    assert!(matches!(error, WriteError::UnsupportedVersion(_)), "{error}");
+    // 负值与四边之和不小于对应边长均报错（Table 180）。
+    for diff in [[-1.0, 0.0, 0.0, 0.0], [5.0, 0.0, 5.0, 0.0], [0.0, 5.0, 0.0, 5.0]] {
+        let error = build_one(caret().with_text_rectangle(diff), PdfVersion::V1_5)
+            .expect_err("/RD must be nonnegative and fit inside /Rect");
+        assert!(matches!(error, WriteError::InvalidObject(_)), "{error}");
+    }
+    build_one(
+        caret().with_text_rectangle([1.0, 1.0, 1.0, 1.0]),
+        PdfVersion::V1_5,
+    )
+    .expect("valid Caret /RD");
+}
+
+#[test]
 fn geometry_border_entries_require_pdf_1_5() {
     let square = || PdfAnnotation::new(AnnotationKind::Square, [0.0, 0.0, 10.0, 10.0]);
     for annot in [
