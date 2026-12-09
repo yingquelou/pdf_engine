@@ -144,7 +144,7 @@ fn icon_name_rejected_on_text_markup_annotations() {
         assert!(
             error
                 .to_string()
-                .contains("specific to Text or Sound or Stamp annotations"),
+                .contains("specific to Text or Sound or Stamp or FileAttachment annotations"),
             "{error}"
         );
         assert_eq!(out.len(), 0);

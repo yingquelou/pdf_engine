@@ -1,6 +1,7 @@
 //! 跨对象引用条目的构造方法与读端：附件文件规格 `/FS`（12.5.6.14）、
-//! `/Sound` 声音对象（Table 185）、3D 注解的 `/3DD` `/3DV` `/3DA` `/3DI`
-//! `/3DB`（Table 298）与标记类注解的 `/ExData`（13.6.6 Table 313）。
+//! 文件附件图标名 `/Name`（12.5.6.15 Table 184）、`/Sound` 声音对象
+//! （Table 185）、3D 注解的 `/3DD` `/3DV` `/3DA` `/3DI` `/3DB`（Table 298）
+//! 与标记类注解的 `/ExData`（13.6.6 Table 313）。
 
 use super::{Markup3D, PdfAnnotation, ThreeDActivation, ThreeDViewSelection};
 
@@ -15,6 +16,13 @@ impl PdfAnnotation {
 
     pub(crate) fn filespec(&self) -> Option<usize> {
         self.filespec
+    }
+
+    /// 图标名 `/Name`（FileAttachment 注解；标准值 `GraphPushPin`、
+    /// `PaperclipTag`，缺省 `PushPin` 由呈现端应用，未显式设置时不写出）。
+    pub fn with_file_attachment_icon_name(mut self, name: impl Into<String>) -> Self {
+        self.icon_name = Some(name.into());
+        self
     }
 
     /// `/Sound` 声音对象句柄（Sound 注解必填，Table 185）。

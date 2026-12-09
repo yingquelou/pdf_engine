@@ -8,9 +8,9 @@ use super::*;
 #[test]
 fn builder_embedded_files_roundtrip_through_parser() {
     use pdf_engine::core::builder::{
-        AnnotationKind, EmbeddedFile, PageSize, PdfAnnotation, PdfBuilder,
+        AnnotationKind, EmbeddedFile, FileAttachmentIcon, PageSize, PdfAnnotation, PdfBuilder,
     };
-    use pdf_engine::core::reader::annotation::AnnotationSubtype;
+    use pdf_engine::core::reader::annotation::{AnnotationSubtype, FileAttachmentIcon as ReaderIcon};
 
     let notes_payload = b"line one \t line two\n".to_vec();
     let report_payload = b"%PDF-1.4 fake report bytes".to_vec();
@@ -31,7 +31,8 @@ fn builder_embedded_files_roundtrip_through_parser() {
     builder.add_annotation(
         p0,
         PdfAnnotation::new(AnnotationKind::FileAttachment, [72.0, 700.0, 92.0, 720.0])
-            .with_filespec(report_handle),
+            .with_filespec(report_handle)
+            .with_file_attachment_icon(FileAttachmentIcon::GraphPushPin),
     );
     let _ = notes_handle;
 
@@ -80,6 +81,11 @@ fn builder_embedded_files_roundtrip_through_parser() {
     let annotations = doc.page_annotations(0).expect("page annotations");
     assert_eq!(annotations.len(), 1);
     assert_eq!(annotations[0].subtype, AnnotationSubtype::FileAttachment);
+    // 12.5.6.15 Table 184：/Name 图标名按类型化变体读回。
+    assert_eq!(
+        annotations[0].file_attachment_icon(),
+        Some(ReaderIcon::GraphPushPin)
+    );
     let filespec = doc
         .annotation_filespec(&annotations[0])
         .expect("filespec")

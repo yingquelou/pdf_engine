@@ -140,6 +140,29 @@ pub enum StampIcon {
     ForPublicRelease,
 }
 
+/// FileAttachment 注解图标名（`/Name`，Table 184）。
+///
+/// Table 184 要求查看器至少提供 `GraphPushPin` 与 `PaperclipTag` 两个标准
+/// 图标，缺省 `PushPin`（查看器缺省，写出不代填）；额外名字由查看器自行
+/// 支持，写出请用 [`PdfAnnotation::with_file_attachment_icon_name`] 原样传名。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileAttachmentIcon {
+    /// `/GraphPushPin`。
+    GraphPushPin,
+    /// `/PaperclipTag`。
+    PaperclipTag,
+}
+
+impl FileAttachmentIcon {
+    /// 图标名（`/Name` 值）。
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GraphPushPin => "GraphPushPin",
+            Self::PaperclipTag => "PaperclipTag",
+        }
+    }
+}
+
 impl StampIcon {
     /// 图标名（`/Name` 值）。
     pub fn name(self) -> &'static str {
@@ -306,9 +329,10 @@ impl LineEntries {
 }
 
 impl PdfAnnotation {
-    /// Text/Sound/Stamp 注解图标名 `/Name`（写成 PDF 名字；Text 取值由查看器
-    /// 定义，Sound 标准值 `Speaker`/`Mic`，Stamp 标准值见 [`StampIcon`]，
-    /// 非标准图章名同样经此原样保留）。
+    /// Text/Sound/Stamp/FileAttachment 注解图标名 `/Name`（写成 PDF 名字；Text
+    /// 取值由查看器定义，Sound 标准值 `Speaker`/`Mic`，Stamp 标准值见
+    /// [`StampIcon`]，FileAttachment 标准值 `GraphPushPin`/`PaperclipTag`，
+    /// 非标准名同样经此原样保留）。
     pub fn with_icon_name(mut self, name: impl Into<String>) -> Self {
         self.icon_name = Some(name.into());
         self
@@ -318,6 +342,13 @@ impl PdfAnnotation {
     /// 等价于 [`Self::with_icon_name`] 写入 [`StampIcon::name`]，
     /// 缺省 `Draft` 不代填）。
     pub fn with_stamp_icon(mut self, icon: StampIcon) -> Self {
+        self.icon_name = Some(icon.name().to_string());
+        self
+    }
+
+    /// FileAttachment 注解标准图标名 `/Name`（Table 184，两个标准名之一；
+    /// 等价于 [`Self::with_file_attachment_icon_name`]，缺省 `PushPin` 不代填）。
+    pub fn with_file_attachment_icon(mut self, icon: FileAttachmentIcon) -> Self {
         self.icon_name = Some(icon.name().to_string());
         self
     }
@@ -450,6 +481,7 @@ impl PdfAnnotation {
                     AnnotationKind::Text,
                     AnnotationKind::Sound,
                     AnnotationKind::Stamp,
+                    AnnotationKind::FileAttachment,
                 ],
                 "annotation /Name",
             )?;

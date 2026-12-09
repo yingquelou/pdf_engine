@@ -43,7 +43,7 @@ mod markup;
 mod text_free;
 
 pub use self::line::{CaptionPosition, LineEndStyle, LineIntent, PolygonIntent};
-pub use self::markup::StampIcon;
+pub use self::markup::{FileAttachmentIcon, StampIcon};
 pub use self::text_free::{BorderEffect, BorderEffectStyle, CalloutLine, FreeTextIntent};
 
 use self::line::{parse_bare_line_ending, parse_line_endings, parse_vertices};

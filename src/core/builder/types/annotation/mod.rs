@@ -66,7 +66,7 @@ use printer_mark::PrinterMarkEntries;
 use redact::RedactEntries;
 use subtype::LineEntries;
 pub(crate) use subtype::validate_name_value;
-pub use subtype::{CaptionPosition, LineEndStyle, LineIntent, StampIcon};
+pub use subtype::{CaptionPosition, FileAttachmentIcon, LineEndStyle, LineIntent, StampIcon};
 use trap_net::TrapNetworkEntries;
 pub use watermark::FixedPrint;
 

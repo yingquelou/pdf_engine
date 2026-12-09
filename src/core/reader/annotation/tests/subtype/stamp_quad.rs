@@ -188,3 +188,44 @@ fn is_text_markup_matches_the_four_table_179_subtypes() {
         );
     }
 }
+
+#[test]
+fn file_attachment_icon_name_is_typed() {
+    let document = doc(vec![catalog_object()]);
+    let annotation = parse_annotation(
+        &document,
+        0,
+        None,
+        &base_annotation("FileAttachment").insert("Name", Value::Name("PaperclipTag".into())),
+    )
+    .expect("file attachment annotation");
+    assert_eq!(annotation.icon_name.as_deref(), Some("PaperclipTag"));
+    assert_eq!(
+        annotation.file_attachment_icon(),
+        Some(FileAttachmentIcon::PaperclipTag)
+    );
+
+    // Table 184 两个标准名均可判别；额外名字原样保留。
+    assert_eq!(
+        FileAttachmentIcon::from_name("GraphPushPin"),
+        FileAttachmentIcon::GraphPushPin
+    );
+    assert_eq!(
+        FileAttachmentIcon::from_name("Custom"),
+        FileAttachmentIcon::Other("Custom".into())
+    );
+    assert_eq!(FileAttachmentIcon::Other("Custom".into()).name(), "Custom");
+
+    // 非 FileAttachment 子类型不返回图标名；无 /Name 时亦为 None。
+    let stamp = parse_annotation(
+        &document,
+        0,
+        None,
+        &base_annotation("Stamp").insert("Name", Value::Name("Draft".into())),
+    )
+    .expect("stamp annotation");
+    assert!(stamp.file_attachment_icon().is_none());
+    let plain = parse_annotation(&document, 0, None, &base_annotation("FileAttachment"))
+        .expect("file attachment annotation");
+    assert!(plain.file_attachment_icon().is_none());
+}

@@ -149,6 +149,7 @@ fn file_attachment_annotation_links_filespec_handle() {
         p0,
         PdfAnnotation::new(AnnotationKind::FileAttachment, [72.0, 700.0, 92.0, 720.0])
             .with_filespec(handle)
+            .with_file_attachment_icon_name("PaperclipTag")
             .with_contents("attached data"),
     );
     let doc = b.assemble_document().expect("assemble");
@@ -163,6 +164,11 @@ fn file_attachment_annotation_links_filespec_handle() {
     assert_eq!(
         annot.get("Subtype"),
         Some(&Value::Name("FileAttachment".into()))
+    );
+    // 12.5.6.15 Table 184：FileAttachment 的 /Name 图标名（缺省 PushPin 不代填）。
+    assert_eq!(
+        annot.get("Name"),
+        Some(&Value::Name("PaperclipTag".into()))
     );
     let (filespec_num, _) = annot.get("FS").and_then(Value::as_ref).expect("/FS ref");
     let filespec = object_dict(&doc, filespec_num);
@@ -457,4 +463,31 @@ fn duplicate_related_file_is_rejected() {
     assert!(matches!(&error, WriteError::InvalidObject(_)), "{error:?}");
     assert!(error.to_string().contains("duplicate related file"), "{error}");
     assert_eq!(out.len(), 0, "零字节契约");
+}
+
+#[test]
+fn file_attachment_annotation_writes_typed_icon_name() {
+    use crate::core::builder::types::FileAttachmentIcon;
+
+    let mut b = PdfBuilder::new();
+    let p0 = b.page(PageSize::A4);
+    let handle = b.embed_file(EmbeddedFile::new("note.txt", b"hi".to_vec()));
+    b.add_annotation(
+        p0,
+        PdfAnnotation::new(AnnotationKind::FileAttachment, [72.0, 700.0, 92.0, 720.0])
+            .with_filespec(handle)
+            .with_file_attachment_icon(FileAttachmentIcon::GraphPushPin),
+    );
+    let doc = b.assemble_document().expect("assemble");
+    let page = object_dict(&doc, 3);
+    let annots = page
+        .get("Annots")
+        .and_then(Value::as_array)
+        .expect("/Annots");
+    let (annot_num, _) = annots.0[0].as_ref().expect("annot ref");
+    let annot = object_dict(&doc, annot_num);
+    assert_eq!(
+        annot.get("Name"),
+        Some(&Value::Name("GraphPushPin".into()))
+    );
 }

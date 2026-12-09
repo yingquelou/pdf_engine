@@ -110,7 +110,7 @@ pub use printer_mark::{PrinterMark, PrinterMarkForm};
 pub use reply::ReplyType;
 pub use subtype::{
     BorderEffect, BorderEffectStyle, CalloutLine, CaptionPosition, FreeTextIntent, LineEndStyle,
-    LineIntent, PolygonIntent, StampIcon,
+    FileAttachmentIcon, LineIntent, PolygonIntent, StampIcon,
 };
 pub use trap_net::{ProcessColorModel, TrapNetwork, TrapNetworkForm};
 pub use watermark::FixedPrint;

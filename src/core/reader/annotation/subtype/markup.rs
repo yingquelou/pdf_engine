@@ -5,6 +5,41 @@ use super::super::{Annotation, AnnotationSubtype, Result, entries::number, malfo
 use super::{MAX_INK_PATH_VALUES, MAX_INK_PATHS};
 use crate::core::types::Dict;
 
+/// FileAttachment 注解图标名（`/Name`，Table 184，12.5.6.15）。
+///
+/// Table 184 要求查看器至少提供 `GraphPushPin` 与 `PaperclipTag`，并允许
+/// 额外名字；未收录的名字原样保留在 `Other`。`/Name` 缺省 `PushPin`
+/// 是查看器缺省而非文档条目，读端不代填。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileAttachmentIcon {
+    /// `/GraphPushPin`。
+    GraphPushPin,
+    /// `/PaperclipTag`。
+    PaperclipTag,
+    /// 标准名之外的名字（原样保留）。
+    Other(String),
+}
+
+impl FileAttachmentIcon {
+    /// 由 `/Name` 名字解析；非标准名返回 `Other`。
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "GraphPushPin" => Self::GraphPushPin,
+            "PaperclipTag" => Self::PaperclipTag,
+            other => Self::Other(other.to_string()),
+        }
+    }
+
+    /// 标准名（`/Name` 值）；`Other` 返回其原文。
+    pub fn name(&self) -> &str {
+        match self {
+            Self::GraphPushPin => "GraphPushPin",
+            Self::PaperclipTag => "PaperclipTag",
+            Self::Other(other) => other,
+        }
+    }
+}
+
 /// Rubber Stamp 注解图标名（`/Name`，Table 181，12.5.6.12）。
 ///
 /// 规范列出查看器至少须提供图标的 14 个标准名，并允许「Additional
@@ -132,6 +167,18 @@ impl Annotation {
             return None;
         }
         self.icon_name.as_deref().map(StampIcon::from_name)
+    }
+
+    /// FileAttachment 注解（Table 184）的 `/Name` 图标名类型化：两个标准名
+    /// 命中对应变体，其余原样保留在 `Other`；非 FileAttachment 子类型或
+    /// 无 `/Name` 时返回 `None`（缺省 `PushPin` 由呈现端应用，不代填）。
+    pub fn file_attachment_icon(&self) -> Option<FileAttachmentIcon> {
+        if self.subtype != AnnotationSubtype::FileAttachment {
+            return None;
+        }
+        self.icon_name
+            .as_deref()
+            .map(FileAttachmentIcon::from_name)
     }
 }
 
