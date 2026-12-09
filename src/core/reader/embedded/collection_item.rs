@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use crate::core::reader::content::text_value;
 use crate::core::reader::navigation::resolve;
-use crate::core::types::{Dict, Document, Value};
+use crate::core::types::{Dict, Document, PdfDate, Value};
 
 use super::{Result, malformed};
 
@@ -22,6 +22,18 @@ pub struct CollectionItem {
     pub values: BTreeMap<String, CollectionItemValue>,
     /// 完整集合项字典。
     pub dict: Dict,
+}
+
+impl CollectionItem {
+    /// 读取日期类型字段（`/Subtype` 为 `D`/`ModDate`/`CreationDate`，
+    /// Table 157）的值，按 7.9.4 解析为 [`PdfDate`]。
+    ///
+    /// 字段不存在、值非文本串或不是合法 PDF 日期串时返回 `None`；
+    /// 调用方若已按模式确认字段类型，可用 [`CollectionItemValue::as_date`]
+    /// 得到更精确的结果。
+    pub fn date(&self, key: &str) -> Option<PdfDate> {
+        self.values.get(key)?.as_date()
+    }
 }
 
 /// 集合项条目值（Table 48）。
@@ -35,6 +47,18 @@ pub enum CollectionItemValue {
     Subitem(CollectionSubitem),
 }
 
+impl CollectionItemValue {
+    /// 把文本串按 PDF 日期（7.9.4）解析为 [`PdfDate`]。
+    ///
+    /// 仅 `Text` 变体参与；数值、子项或非法日期串返回 `None`。
+    pub fn as_date(&self) -> Option<PdfDate> {
+        match self {
+            Self::Text(text) => PdfDate::parse(text).ok(),
+            _ => None,
+        }
+    }
+}
+
 /// 集合子项字典（7.11.6 Table 49）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionSubitem {
@@ -46,6 +70,13 @@ pub struct CollectionSubitem {
     pub dict: Dict,
 }
 
+impl CollectionSubitem {
+    /// 把 `/D` 数据按 PDF 日期（7.9.4）解析为 [`PdfDate`]。
+    pub fn date(&self) -> Option<PdfDate> {
+        self.datum.as_ref().and_then(CollectionSubitemValue::as_date)
+    }
+}
+
 /// 集合子项数据（Table 49 `/D`）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum CollectionSubitemValue {
@@ -53,6 +84,16 @@ pub enum CollectionSubitemValue {
     Text(String),
     /// 数值。
     Number(f64),
+}
+
+impl CollectionSubitemValue {
+    /// 把文本串按 PDF 日期（7.9.4）解析为 [`PdfDate`]。
+    pub fn as_date(&self) -> Option<PdfDate> {
+        match self {
+            Self::Text(text) => PdfDate::parse(text).ok(),
+            Self::Number(_) => None,
+        }
+    }
 }
 
 /// 解析 `/CI`：须为间接引用，`/Type` 存在时须为 `CollectionItem`。

@@ -100,7 +100,7 @@ fn builder_collection_item_roundtrips_through_parser() {
         EmbeddedFile, PageSize, PdfBuilder,
     };
     use pdf_engine::core::reader::embedded::{CollectionItemValue, CollectionSubitemValue};
-    use pdf_engine::core::types::PdfVersion;
+    use pdf_engine::core::types::{PdfDate, PdfDateTimezone, PdfVersion};
 
     let mut builder = PdfBuilder::with_version(PdfVersion::V1_7);
     builder.page(PageSize::A4);
@@ -108,12 +108,14 @@ fn builder_collection_item_roundtrips_through_parser() {
         CollectionField::new("title", CollectionFieldType::Text, "Title"),
         CollectionField::new("copies", CollectionFieldType::Number, "Copies"),
         CollectionField::new("issued", CollectionFieldType::Date, "Issued"),
+        CollectionField::new("created", CollectionFieldType::CreationDate, "Created"),
     ]));
     builder.embed_file(
         EmbeddedFile::new("report.pdf", b"report".to_vec()).with_collection_item(
             CollectionItem::new()
                 .with_text("title", "Annual Report")
                 .with_number("copies", 2.0)
+                .with_text("created", "D:20250915080000Z")
                 .with_subitem(
                     "issued",
                     CollectionSubitem::new()
@@ -147,4 +149,14 @@ fn builder_collection_item_roundtrips_through_parser() {
         Some(CollectionSubitemValue::Text("D:20261030120000Z".into()))
     );
     assert_eq!(issued.prefix.as_deref(), Some("Issued: "));
+
+    // 日期字段（子项 /D 与直接文本串）按 7.9.4 解析为类型化 PdfDate。
+    assert_eq!(
+        issued.date(),
+        PdfDate::parse("D:20261030120000Z").ok()
+    );
+    assert_eq!(issued.date().unwrap().timezone(), PdfDateTimezone::Utc);
+    let created = item.date("created").expect("typed creation date");
+    assert_eq!(created, PdfDate::parse("D:20250915080000Z").unwrap());
+    assert!(item.date("title").is_none(), "text field is not a date");
 }

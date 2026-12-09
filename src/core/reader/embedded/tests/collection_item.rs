@@ -154,3 +154,81 @@ fn malformed_collection_items_are_typed_errors() {
         );
     }
 }
+
+#[test]
+fn collection_item_date_fields_are_typed_pdf_dates() {
+    use crate::core::types::{PdfDate, PdfDateTimezone};
+
+    let ci = Dict::new()
+        .insert("Type", name("CollectionItem"))
+        .insert("Issued", text("D:20261030120000Z"))
+        .insert("Modified", text("D:20261102"))
+        .insert("Title", text("Not a date"))
+        .insert("Count", Value::Integer(3));
+    let doc = doc_with_filespec(vec![("CI", Value::Ref(40, 0))]);
+    doc.set_object(Object::new(40, 0, Value::Dict(ci)));
+    let files = doc.embedded_files().expect("embedded files");
+    let item = files
+        .get("a.pdf")
+        .expect("filespec")
+        .collection_item
+        .as_ref()
+        .expect("/CI");
+
+    let issued = item.date("Issued").expect("UTC date");
+    assert_eq!(issued, PdfDate::parse("D:20261030120000Z").unwrap());
+    assert_eq!(issued.timezone(), PdfDateTimezone::Utc);
+
+    // 带时区偏移的日期按 7.9.4 解析。
+    let modified = item.date("Modified").expect("local date");
+    assert_eq!(modified.timezone(), PdfDateTimezone::Local);
+
+    // 非日期文本、数值与缺失字段不产生类型化日期。
+    assert!(item.date("Title").is_none());
+    assert!(item.date("Count").is_none());
+    assert!(item.date("Missing").is_none());
+
+    // 值层访问器与子项访问器行为一致。
+    assert!(matches!(
+        item.values.get("Issued"),
+        Some(value) if value.as_date().is_some()
+    ));
+}
+
+#[test]
+fn collection_subitem_date_is_typed() {
+    use crate::core::types::PdfDate;
+
+    let subitem = Dict::new()
+        .insert("Type", name("CollectionSubitem"))
+        .insert("D", text("D:20261030120000+02'30'"))
+        .insert("P", text("issued: "));
+    let ci = Dict::new()
+        .insert("Type", name("CollectionItem"))
+        .insert("When", Value::Dict(subitem))
+        .insert("Count", Value::Dict(Dict::new().insert("D", Value::Integer(4))));
+    let doc = doc_with_filespec(vec![("CI", Value::Ref(40, 0))]);
+    doc.set_object(Object::new(40, 0, Value::Dict(ci)));
+    let files = doc.embedded_files().expect("embedded files");
+    let item = files
+        .get("a.pdf")
+        .expect("filespec")
+        .collection_item
+        .as_ref()
+        .expect("/CI");
+
+    let when = match item.values.get("When").expect("When") {
+        CollectionItemValue::Subitem(subitem) => subitem,
+        other => panic!("expected subitem, got {other:?}"),
+    };
+    assert_eq!(
+        when.date(),
+        PdfDate::parse("D:20261030120000+02'30'").ok()
+    );
+
+    let count = match item.values.get("Count").expect("Count") {
+        CollectionItemValue::Subitem(subitem) => subitem,
+        other => panic!("expected subitem, got {other:?}"),
+    };
+    assert!(count.date().is_none());
+}
