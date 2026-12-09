@@ -11,12 +11,12 @@
 //! 显式声明的 `/E` `/CO` 及 `/Length`；采样数据原样写入，不附加
 //! `/Filter`（`/CO` 是独立的采样压缩格式，不在此建模）。
 //!
-//! 校验：采样率须为正有限数；声道数 ≥1；每样本位数限 8 或 16
-//! （13.3 的便携集合）；编码限四个标准名（非标准名不可写出）；`/CO`
-//! 须为合法 PDF 名字；数据不得为空（13.3：无 `/F` 时声音对象自身
-//! 必须包含采样数据；外部文件声音不在本模型内）。13.3 关于 `Raw`/
-//! `Signed` 采样率与 `muLaw` 声道/位数的额外约束未在此强制，调用方
-//! 应自行遵守以保证可移植性。
+//! 校验：采样率须为正有限数；声道数 ≥1；每样本位数为正整数
+//! （Table 294 对 `/B` 仅要求整数、缺省 8，不限 8/16）；编码限四个
+//! 标准名（非标准名不可写出）；`/CO` 须为合法 PDF 名字；数据不得为空
+//! （13.3：无 `/F` 时声音对象自身必须包含采样数据；外部文件声音不在
+//! 本模型内）。13.3 关于 `Raw`/`Signed` 采样率与 `muLaw` 声道/位数的
+//! 额外约束未在此强制，调用方应自行遵守以保证可移植性。
 
 use super::validate_name_value;
 use crate::core::types::{Dict, StreamData, Value};
@@ -73,11 +73,8 @@ impl Sound {
         if self.channels == 0 {
             return Err("sound /C (channel count) must be at least 1".into());
         }
-        if !matches!(self.bits_per_sample, 8 | 16) {
-            return Err(format!(
-                "sound /B (bits per sample) must be 8 or 16, got {}",
-                self.bits_per_sample
-            ));
+        if self.bits_per_sample == 0 {
+            return Err("sound /B (bits per sample) must be a positive integer".into());
         }
         if self.data.is_empty() {
             return Err(

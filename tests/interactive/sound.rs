@@ -17,7 +17,7 @@ fn builder_sounds_roundtrip_through_parser() {
     let mut builder = PdfBuilder::new();
     let p0 = builder.page(PageSize::A4);
     let sound = builder.add_sound(
-        Sound::new(vec![1, 2, 3, 4], 22050.0, 2, 16).with_encoding(SoundEncoding::Signed),
+        Sound::new(vec![1, 2, 3, 4], 22050.0, 2, 24).with_encoding(SoundEncoding::Signed),
     );
     builder.add_annotation(
         p0,
@@ -47,7 +47,8 @@ fn builder_sounds_roundtrip_through_parser() {
         .expect("present");
     assert_eq!(parsed.sample_rate, 22050.0);
     assert_eq!(parsed.channels, 2);
-    assert_eq!(parsed.bits_per_sample, 16);
+    // Table 294 的 /B 为整数（缺省 8），非 8/16 值也须原样往返。
+    assert_eq!(parsed.bits_per_sample, 24);
     assert_eq!(parsed.encoding, SoundEncoding::Signed);
     assert_eq!(parsed.compression, None);
     assert_eq!(parsed.data, vec![1, 2, 3, 4]);

@@ -56,6 +56,17 @@ fn sound_objects_are_written_as_indirect_streams() {
     assert!(doc.features.borrow().contains(PdfFeature::SoundObjects));
 }
 
+/// Table 294 对 `/B` 仅要求整数、缺省 8；非 8/16 的正整数同样可写（与读端一致）。
+#[test]
+fn sound_writes_arbitrary_positive_bits_per_sample() {
+    let mut b = PdfBuilder::new();
+    b.page(PageSize::A4);
+    b.add_sound(Sound::new(vec![1, 2, 3], 48000.0, 1, 24));
+    let doc = b.assemble_document().expect("assemble");
+    let (_, dict, _) = &sound_streams(&doc)[0];
+    assert_eq!(dict.get("B"), Some(&Value::Integer(24)));
+}
+
 /// Table 294 缺省值不物化：只写 `/Type`、`/R` 与 `/Length`。
 #[test]
 fn sound_defaults_are_not_materialized() {
@@ -151,7 +162,7 @@ fn invalid_sounds_are_rejected_without_output() {
         Sound::new(vec![1], 0.0, 1, 8),
         Sound::new(vec![1], -8000.0, 1, 8),
         Sound::new(vec![1], 8000.0, 0, 8),
-        Sound::new(vec![1], 8000.0, 1, 12),
+        Sound::new(vec![1], 8000.0, 1, 0),
         Sound::new(Vec::new(), 8000.0, 1, 8),
         Sound::new(vec![1], 8000.0, 1, 8).with_encoding(SoundEncoding::Other("Flac".into())),
         Sound::new(vec![1], 8000.0, 1, 8).with_compression("bad name"),
