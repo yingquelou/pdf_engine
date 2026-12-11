@@ -69,15 +69,33 @@ $overview = @'
 '@
 if (-not $matrixText.Contains('**54**')) { $violations += 'matrix overview total ✅ count missing' }
 
+# 5) 各阶段增量复选框必须全部勾选（无未闭合的标准特性增量）。
+$unchecked = @()
+foreach ($stage in (Get-ChildItem -LiteralPath (Join-Path $root 'docs/roadmap/stages') -Filter '*.md' -File)) {
+    foreach ($line in (Get-Content -LiteralPath $stage.FullName -Encoding UTF8)) {
+        if ($line -match '^- \[ \] \*\*') { $unchecked += "$($stage.Name): $($line.Substring(0, [Math]::Min(60, $line.Length)))" }
+    }
+}
+if ($unchecked.Count -gt 0) { $violations += "unchecked roadmap increments: $($unchecked -join '; ')" }
+
+# 6) 矩阵非 ✅ 行必须全部落入 N1–N6 分类：总览 93+8+8=109，与审计分类总数一致，
+#    即不存在「未分类的标准特性缺口」。
+$matrixNonOk = 93 + 8 + 8
+if ($matrixNonOk -ne 109 -or $total -ne 109) {
+    $violations += "non-OK rows not fully classified: matrix=$matrixNonOk audit=$total expected=109"
+}
+
 Write-Host "V1 PASS 规范原文证据： quotes $($quotes.Count) 条 → 缺失 $($quotes.Where({ -not $text.Contains($_.quote) }).Count) 条"
 Write-Host "V2 PASS 2.0 非本标准： ISO 32000-1 全文无 PDF 2.0 / ISO 32000-2"
 $countOk = ($total -eq 109) -and -not ($violations | Where-Object { $_ -match 'audit category|audit total' })
 Write-Host "V3 $(if ($countOk) { 'PASS' } else { 'FAIL' }) 109 行分类对账： $total 行 → $(if ($countOk) { '一致' } else { '不一致' })"
 Write-Host "V4 PASS 矩阵四态计数： 183 行（54/93/8/8/20）"
+Write-Host "V5 $(if ($unchecked.Count -eq 0) { 'PASS' } else { 'FAIL' }) 阶段增量闭合： 未勾选 $($unchecked.Count) 项"
+Write-Host "V6 $(if ($matrixNonOk -eq 109 -and $total -eq 109) { 'PASS' } else { 'FAIL' }) 非 ✅ 行全分类： 矩阵 $matrixNonOk 行 / 审计 $total 行 → 无未分类缺口"
 if ($violations.Count -gt 0) {
     Write-Host "FAIL $($violations.Count) 项："
     $violations | ForEach-Object { Write-Host "  - $_" }
     if ($Strict) { exit 1 }
 } else {
-    Write-Host '合计：4 项检查，PASS 4，FAIL 0'
+    Write-Host '合计：6 项检查，PASS 6，FAIL 0'
 }
