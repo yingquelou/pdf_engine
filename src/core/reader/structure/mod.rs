@@ -50,11 +50,15 @@ mod standard;
 mod standard_types;
 #[cfg(test)]
 mod standard_types_tests;
+mod table_headers;
+#[cfg(test)]
+mod table_headers_tests;
 mod stream_mcr;
 #[cfg(test)]
 mod tests;
 
 pub use content_model::{ChildModel, ContentModelRule, ContentModelViolation};
+pub use table_headers::{TableHeaderRule, TableHeaderViolation};
 pub use standard::{
     BlockAlign, BorderColor, BorderStyle, BorderStyles, BorderThickness, FormatSpecificAttributes,
     FormatSpecificOwner, GlyphOrientationVertical, InlineAlign, LayoutAttributes, LineHeight,
