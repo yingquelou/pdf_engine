@@ -64,6 +64,7 @@ mod opi;
 mod open_action;
 mod outline_action;
 mod output_intent;
+mod external_tool_validation;
 mod page_box;
 mod page_presentation;
 mod page_thumbnail;
