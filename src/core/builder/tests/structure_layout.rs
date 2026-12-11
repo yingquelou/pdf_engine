@@ -421,6 +421,18 @@ fn layout_shape_violations_fail_before_writing_bytes() {
             Dict::new().insert("BorderThickness", Value::Float(f64::NAN)),
             "BorderThickness must be a finite non-negative number",
         ),
+        (
+            Dict::new().insert(
+                "BBox",
+                value_array(vec![
+                    Value::Float(300.0),
+                    Value::Float(400.0),
+                    Value::Float(10.0),
+                    Value::Float(20.0),
+                ]),
+            ),
+            "BBox must give left<=right and bottom<=top",
+        ),
     ];
     for (entries, expected) in cases {
         let element = StructureElement::new("P")

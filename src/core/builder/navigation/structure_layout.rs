@@ -331,12 +331,20 @@ fn require_bbox(value: &Value, context: &str, key: &str) -> Result<(), WriteErro
             items.0.len()
         )));
     }
+    let mut bounds = [0.0f64; 4];
     for (position, item) in items.0.iter().enumerate() {
-        if as_number(item).is_none() {
-            return Err(invalid(format!(
+        bounds[position] = as_number(item).ok_or_else(|| {
+            invalid(format!(
                 "{context} /{key} entry {position} must be a finite number"
-            )));
-        }
+            ))
+        })?;
+    }
+    // Table 343：/BBox 是以 left、bottom、right、top 次序给出的矩形，
+    // 坐标对须规范化（左下在前、右上在后）。
+    if bounds[2] < bounds[0] || bounds[3] < bounds[1] {
+        return Err(invalid(format!(
+            "{context} /{key} must give left<=right and bottom<=top"
+        )));
     }
     Ok(())
 }
