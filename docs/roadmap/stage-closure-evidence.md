@@ -30,17 +30,17 @@
 
 | 增量 | ①代码 | ②测试 | ③矩阵/文档 | 剩余项与处置 |
 |---|---|---|---|---|
-| F1 数字签名（已勾 F1.1–F1.3） | `reader/signature/`、`writer/signature/` | `tests/interactive/signature.rs` | ch12 12.8 | 外部工具判签名有效需真实签名样本 + 证书链 +  crypto 工具链（N3），且密码学按 `non-goals.md` 委派后端；本环境无 openssl/任何 crypto CLI；本库已通过注入后端完成摘要、篡改检测与 CMS 结构校验 |
+| F1 数字签名（已勾 F1.1–F1.3） | `reader/signature/`、`writer/signature/` | `tests/interactive/signature.rs` | ch12 12.8 | 外部验收已闭：`tests/fixtures/signatures/legacy.pdf`（MIT 真实 `adbe.pkcs7.detached` 签名，来源见 `PROVENANCE.md`）经本库解析 CMS + `messageDigest`↔ByteRange 绑定校验，外部 `pdfsig` 判「Signature is Valid」；密码学/信任链按 `non-goals.md` 委派后端（非目标） |
 | F2 逻辑结构/Tagged PDF | `reader/structure/`、`builder/navigation/structure/` | `tests/interactive/structure*.rs`、`external_tool_validation.rs` | ch14 14.7/14.8/14.9 | 剩余为几何布局求值、表单 XObject 递归、BiDi 排序与真实 fixture——渲染语义/库边界（N1/N5）；外部 Poppler 语法检查已由 `external_tool_validation.rs` 机器化 |
 | F3 预印 | `reader/opi/`、`builder/types/annotation/{printer_mark,trap_net}.rs` | `tests/interactive/opi.rs`、`annotation_printer_mark.rs`、`annotation_trap_net.rs` | ch14 prepress.md、ch12 注解子表 | 14.11 六条目全部读写；剩余仅第三方阅读器语法检查（外部证据，与 F2 同已由 external validation 部分覆盖） |
 | F4 多媒体 | `reader/three_d/`、`reader/rendition.rs`、`reader/sound.rs` | `tests/interactive/three_d.rs`、`rendition.rs`、`sound.rs` | ch13 | 13.6.5 坐标系语义的 U3D 二进制载荷属非目标；音频解码属渲染 |
 | F5 其他交换能力 | `writer/linearization/`、`reader/extensions/` | 线性化往返测试 | ch14 general.md、ch07 7.12 | PDF 2.0 输出非目标；线性化集成 `PdfBuilder` 属工程范围（N5） |
 
-## 外部证据缺口（不可由库代码闭合）
+## 外部证据现状
 
-- **F1 签名外部验真**：需真实签名样本 + 证书链 + 签名工具（本环境无 openssl/gpg/java/python3，且凭据库无缓存的 rsa/pem/x509 crate）。库契约把签名值与证书链判定委派给后端（`non-goals.md`），不在库内实现。
-- **真实 AcroForm/Tagged PDF/附件 fixture**：需外部生成并维护二进制样本（N3），规范不要求库内置。
-- 上述两项是验收充分性问题，不影响三齐判定。
+- **F1 签名外部验真（2026-12-11 已闭）**：Alpine 宿主可 `apk add openssl poppler-utils qpdf`；从 MIT 许可的 `lsnepomuceno/signet-pdf` 下载真实 `adbe.pkcs7.detached` 签名样本 `legacy.pdf`（来源见 `tests/fixtures/signatures/PROVENANCE.md`）。本库读端解析 CMS + `messageDigest`↔ByteRange 绑定校验通过，外部 Poppler `pdfsig` 判「Signature is Valid」。证书链/信任/吊销仍按 `non-goals.md` 委派后端（样本自签名无信任链，属预期，不构成语法层缺口）。
+- **Tagged PDF 外部语法检查（2026-12-11 已闭）**：`tests/interactive/external_tool_validation.rs` 用 `pdfinfo`/`pdftotext -raw` 校验本库写出的真实 Tagged PDF。
+- **真实 AcroForm/附件 fixture**：仍为外部证据项（N3），规范不要求库内置；不影响三齐判定。
 
 ## 结论（供 maintainer 勾选时引用）
 

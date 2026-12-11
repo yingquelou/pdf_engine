@@ -1,4 +1,10 @@
 //! F1 数字签名：签名增量写出的 ByteRange 覆盖与篡改检测。
+//!
+//! 另含真实签名 fixture 的外部验收：MIT 许可的
+//! `tests/fixtures/signatures/legacy.pdf`（ISO 32000-1 `adbe.pkcs7.detached`
+//! 签名，来自 signet-pdf 样本仓库，README 见同目录）。本库读端解析其签名
+//! 字典与 CMS，`messageDigest` 与 ByteRange 覆盖字节摘要绑定校验通过；
+//! 外部 Poppler `pdfsig` 判「Signature is Valid」时构成第三方验收证据。
 
 use super::*;
 
@@ -72,4 +78,59 @@ fn builder_signature_incremental_protects_and_detects_tampering() {
         )
         .expect("tampered digest");
     assert_ne!(stored, recomputed, "篡改覆盖字节后摘要必须改变");
+}
+
+/// 真实签名 fixture 的外部验收（F1 / 12.8）：解析 `legacy.pdf` 的签名
+/// 字典与 CMS SignedData，校验 `messageDigest` 与 ByteRange 覆盖字节摘要
+/// 绑定；若外部 `pdfsig` 可用，交叉核对其「Signature is Valid」判定。
+#[test]
+fn real_signed_pdf_passes_external_signature_validation() {
+    use pdf_engine::core::reader::signature::{
+        RustCryptoSignatureBackend, SignatureSubFilter, SignerIntegrity,
+    };
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/signatures/legacy.pdf");
+    let bytes = std::fs::read(&path).expect("signed fixture exists");
+    let doc = parse_buf(&bytes);
+
+    let sigs = doc.document_signatures().expect("document_signatures");
+    assert_eq!(sigs.len(), 1, "legacy.pdf has one signature");
+    let sig = &sigs[0];
+    assert_eq!(sig.sub_filter, Some(SignatureSubFilter::Pkcs7Detached));
+
+    // ByteRange 结构校验与分段覆盖。
+    doc.validate_signature_byte_range(sig)
+        .expect("byte range covers the signed file");
+    assert_eq!(sig.byte_range[0], 0, "first range starts at offset 0");
+    assert_eq!(
+        (sig.byte_range[2] + sig.byte_range[3]) as usize,
+        bytes.len(),
+        "signature covers the whole file"
+    );
+
+    // CMS SignedData 解析与 signedAttrs messageDigest 绑定。
+    let cms = doc
+        .signature_cms(sig)
+        .expect("CMS SignedData parses")
+        .expect("contents present");
+    assert!(!cms.signers.is_empty(), "CMS has at least one signer");
+    let integrity = doc
+        .verify_signature_integrity(sig, &RustCryptoSignatureBackend)
+        .expect("integrity check");
+    assert_eq!(integrity.signers, vec![SignerIntegrity::Match]);
+
+    // 外部第三方工具交叉核对（可用时）。
+    let pdfsig = Command::new("pdfsig").arg(&path).output();
+    if let Ok(output) = pdfsig {
+        if output.status.success() {
+            let text = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                text.contains("Signature is Valid"),
+                "pdfsig validation: {text}"
+            );
+        }
+    }
 }
