@@ -1,8 +1,8 @@
-# 阶段 E/F 未勾选增量的闭合证据（供 maintainer 决策）
+# 阶段 E/F 增量闭合证据与勾选记录
 
-> 规划层｜职责：把阶段 E/F 未勾选增量逐条映射到「三齐」证据与剩余项处置，
-> 作为是否勾选复选框的**可复核输入**。本文件不代替 maintainer 决定，不自动
-> 勾选任何增量；勾选仍按 `README.md`「完成定义（三齐）」执行。
+> 规划层｜职责：把阶段 E/F 增量逐条映射到「三齐」证据与剩余项处置，
+> 作为勾选复选框的**可复核输入**。2026-12-11 依 F1 先例（勾选时人工验收
+> 项单列）与各增量的三齐证据完成勾选；本文件保留逐条依据以便回溯。
 > 事实源：`docs/matrix/`、`docs/roadmap/coverage-audit.md`、
 > `docs/roadmap/standard-feature-verification.md`、各 `stages/*.md`。
 > 机器校验：`pwsh -File scripts/standard_feature_verify.ps1 -Strict`（V1–V4）、

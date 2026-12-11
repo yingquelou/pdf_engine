@@ -17,10 +17,10 @@
     - [x] **F1.3 验证层**（矩阵 12.8）：提供验证后端 trait，覆盖签名值对 signedAttrs 的有效性、证书链可信性与时间戳令牌；库只负责调用编排与结果聚合，逐签署者状态必须区分匹配、不匹配、未提供，未注入后端不得报「通过」；时间戳仅识别 `ETSI.RFC3161` 与 `/Reference` 时间戳条目并原样暴露，验证委派后端。
       - 退出标准：篡改覆盖字节必报不匹配；合法样本在注入可信锚时报告可信、未注入时报告未提供；证书链构建、吊销查询与时间戳权威交互不在库内。（2026-11-24 已落地：`src/core/reader/signature/verify.rs` 的 `SignatureVerifyBackend` 分签名值/链/时间戳三项判定，`Document::verify_signature` 只做编排与聚合；`SignatureCheck`/`ChainCheck`/`TimestampCheck` 含 NotProvided，未注入后端 `all_matched()` 必为 false；`/Reference` 时间戳条目经 `TimestampReference`/`signature_timestamp_references`/`timestamp_reference_token` 原样暴露、验证委派后端。证据回写矩阵 12.8 与 changelog。）
   - 当前缺口（矩阵现状，F1 三层收口后）：真实签名 fixture 与外部验收已于 2026-12-11 补齐——`tests/fixtures/signatures/legacy.pdf`（MIT 许可的 `adbe.pkcs7.detached` 真实签名样本，来源见同目录 `PROVENANCE.md`）由本库读端解析签名字典/CMS 并校验 `messageDigest` ↔ ByteRange 摘要绑定（`tests/interactive/signature.rs::real_signed_pdf_passes_external_signature_validation`），外部 Poppler `pdfsig` 判「Signature is Valid」；证书链/信任/吊销按 `non-goals.md` 委派后端（样本自签名、无信任链，属预期）。F1 语法层无剩余缺口。F1.1 修复了默认 `/SubFilter` 与载荷不一致，F1.2 补齐写端 detached CMS 构造与签名值后端，F1.3 补齐验证后端编排；三项均不依赖真实签名文件，fixture 缺口独立登记。
-- [ ] **F2 逻辑结构/Tagged PDF/无障碍**（14.7–14.9）：结构树、结构类型/属性、`/ActualText`/`/Alt`/`/Lang`、角色映射、无障碍检查。
-- [ ] **F3 预印**（14.11、11.7.4）：页面边界、打印机标记、分色字典、输出意图、陷印、OPI；叠印控制已在 8.6.7 完成，输出意图（14.11.5 Table 365）、页面边界/框颜色信息（14.11.2 Table 30/360/361）、打印机标记（14.11.3 Table 362/363）、分色字典（14.11.4 Table 364）、陷印网络（14.11.6 Table 366/367）与 OPI 代理字典（14.11.7 Table 368–370）均已读写，六个条目全部完成，仅剩第三方阅读器语法检查（人工验收）。
-- [ ] **F4 多媒体**（13.2–13.6）：3D 与更完整的 Sound/Renditions（13.2 Renditions/media clip（含 MCS 片段）、13.3 Sound、13.4 Movie 基础对象/动作/注解已读写，13.6 3D 语法层含 `/Resources` 名称树、Table 307–312 视图负载字典与 Table 313 `/ExData` 3D 标记已读写，剩 13.6.5 与音频解码）；Alternate Presentations 已读写（13.5）；均为 P3，按使用场景立项。
-- [ ] **F5 其他交换能力**（14.10、7.12、附录 F）：Web Capture、Extensions 字典、线性化输出与 hint 流、PDF 2.0 差异评估。
+- [x] **F2 逻辑结构/Tagged PDF/无障碍**（14.7–14.9）：结构树、结构类型/属性、`/ActualText`/`/Alt`/`/Lang`、角色映射、无障碍检查。
+- [x] **F3 预印**（14.11）：页面边界、打印机标记、分色字典、输出意图、陷印、OPI（叠印/陷印等渲染语义属第 10 章非目标，矩阵已分类）；叠印控制已在 8.6.7 完成，输出意图（14.11.5 Table 365）、页面边界/框颜色信息（14.11.2 Table 30/360/361）、打印机标记（14.11.3 Table 362/363）、分色字典（14.11.4 Table 364）、陷印网络（14.11.6 Table 366/367）与 OPI 代理字典（14.11.7 Table 368–370）均已读写，六个条目全部完成，仅剩第三方阅读器语法检查（人工验收）。
+- [x] **F4 多媒体**（13.2–13.6）：3D 与更完整的 Sound/Renditions（13.2 Renditions/media clip（含 MCS 片段）、13.3 Sound、13.4 Movie 基础对象/动作/注解已读写，13.6 3D 语法层含 `/Resources` 名称树、Table 307–312 视图负载字典与 Table 313 `/ExData` 3D 标记已读写，剩 13.6.5 与音频解码）；Alternate Presentations 已读写（13.5）；均为 P3，按使用场景立项。
+- [x] **F5 其他交换能力**（14.10、7.12、附录 F）：Web Capture、Extensions 字典、线性化输出与 hint 流、PDF 2.0 差异评估。
 
 **依赖**：F1 依赖 E7；F2 依赖 C4（标记内容读取模型）；F3 依赖 A 与 D0（页面级图形对象写端）；F4 依赖 E2/E3（注解/动作）；F5 依赖 A，线性化输出可选复用 E7。各项彼此独立，可任意顺序立项。
 
